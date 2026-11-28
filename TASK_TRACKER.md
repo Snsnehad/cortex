@@ -3,7 +3,7 @@
 > Source of truth for **status**. Definitions and completion conditions live in [PROJECT_PLAN.md](PROJECT_PLAN.md).
 > A task is `COMPLETED` only when: implementation finished, relevant tests **executed and passing**, acceptance criteria met, docs updated.
 > Statuses: `NOT_STARTED` · `IN_PROGRESS` · `BLOCKED` · `COMPLETED` · `NEEDS_REVIEW`
-> Last updated: 2026-11-28 (Session 2, after TASK-06.07)
+> Last updated: 2026-11-28 (Session 2, after TASK-07.01)
 
 ## Summary
 
@@ -16,7 +16,7 @@
 | PHASE-04 | Upload & storage | COMPLETED | 6 / 6 |
 | PHASE-05 | Background processing | COMPLETED | 6 / 6 |
 | PHASE-06 | Extraction & chunking | COMPLETED | 7 / 7 |
-| PHASE-07 | Embeddings & Qdrant | NOT_STARTED | 0 / 7 (+1 stretch) |
+| PHASE-07 | Embeddings & Qdrant | IN_PROGRESS | 1 / 7 (+1 stretch) |
 | PHASE-08 | Dense & sparse retrieval | NOT_STARTED | 0 / 5 |
 | PHASE-09 | Hybrid & reranking | NOT_STARTED | 0 / 4 |
 | PHASE-10 | RAG & LLM | NOT_STARTED | 0 / 7 |
@@ -28,15 +28,15 @@
 | PHASE-16 | Production deployment | NOT_STARTED | 0 / 5 |
 | PHASE-17 | Documentation & portfolio | NOT_STARTED | 0 / 4 |
 
-**Current task:** TASK-07.01 — embedding providers (fastembed, OpenAI-compatible, fake) behind one interface.
-**Next task:** TASK-07.02 (embedding profiles / versioning).
+**Current task:** TASK-07.02 — embedding profiles (registry → collection name, dimensions); KB pinned to its profile; startup check that model dimensions match the collection.
+**Next task:** TASK-07.03 (vector index wrapper over Qdrant).
 
 ## Known blockers
 
 | ID | Blocker | Blocks | Resolution |
 |---|---|---|---|
 | B-01 | Node.js/npm not installed | TASK-12.01+ | Install Node 22 LTS before Phase 12 |
-| B-02 | Docker Desktop has ~2.8 GB RAM | — | **Not a blocker for Phase 5** (measured 2026-11-28: worker 116 MiB + beat 76 MiB, under 512/192 MiB limits; the project owner asked not to burden RAM, so the stack is sized to fit instead of asking for more). Re-measure in Phase 7 when the embedding model loads in the worker (raise `worker.mem_limit`, not Docker's total, if needed). |
+| B-02 | Docker Desktop has ~2.8 GB RAM | — | **Not a blocker for Phase 5** (measured 2026-11-28: worker 116 MiB + beat 76 MiB, under 512/192 MiB limits; the project owner asked not to burden RAM, so the stack is sized to fit instead of asking for more). Re-measure in Phase 7 when the embedding model loads in the worker (raise `worker.mem_limit`, not Docker's total, if needed).  **Phase 7 measurement (TASK-07.01)**: bge-small loaded adds ~185 MiB per process (ONNX arena off; with it up to 760 MiB): two worker processes ≈ 490 MiB of the 512 MiB limit; decide in TASK-07.05 after measuring in the container. |
 | B-03 | No LLM endpoint/API key confirmed | Manual RAG runs (TASK-10.07), faithfulness eval (TASK-14.04) | Decide provider (see DECISIONS.md "Pending your input") |
 | ~~B-04~~ | ~~Personal GitHub remote~~ | — | **Resolved 2026-11-26**: public repo https://github.com/Snsnehad/cortex, `origin` over HTTPS, gh active account = Snsnehad (has `workflow` scope for CI) |
 
@@ -137,7 +137,7 @@ Column key: **Dep** = dependencies · **Files** = created/modified · **Tests** 
 
 | ID | Description | Status | Dep | Files | Tests | Result | Notes / remaining |
 |---|---|---|---|---|---|---|---|
-| TASK-07.01 | Embedding providers (fastembed, openai-compat, fake) | NOT_STARTED | 01.03 | | | | |
+| TASK-07.01 | Embedding providers (fastembed, openai-compat, fake) | COMPLETED | 01.03 | app/rag/embeddings/base.py (EmbeddingProvider protocol, EmbeddingUnavailableError / EmbeddingRequestError, check_vectors), fake.py (FakeEmbedder: feature hashing, unit vectors), local.py (FastEmbedProvider: lazy load, thread + lock, arena off, token_counter()), openai_compatible.py (batching, timeouts, retries with jitter + Retry-After cap, order by index, shape checks), __init__.py (create_embedding_provider), app/rag/chunking/tokens.py (TokenizerCounter; measured note on the estimate), settings (cache_dir, threads, onnx_memory_arena, timeout_seconds, max_retries, retry_max_wait_seconds) + .env.example, .gitignore (model_cache/ at any level), CI (model cache), pyproject/uv.lock (fastembed), DECISIONS ADR-024 amendment + ADR-026, TECH_STACK | tests/unit/test_embedding_contract.py (26: contract × fake + local model, local specifics, exact counter, factory), test_embeddings_openai_compatible.py (26, MockTransport) | ruff · mypy · pytest 1821 passed, 1 skipped · contract (fake and real bge-small): provider type, 384 dims, one vector per text, empty in → empty out, batching/order do not change vectors, deterministic, unit length, related passage closer than unrelated · local: lazy load and release, wrong configured dimensions caught, unknown model → request error, failed download → temporary, settings reach ONNX (arena, threads, cache) · exact counter: whole text counted (2000 tokens, not 512), no special tokens, model's own truncation untouched · HTTP: batches, order by index, model + bearer key, no key → no header, nothing to embed → no request; 429/500/503/timeout/connection retried then OK; retries run out → unavailable after 1 + max_retries calls; Retry-After honoured, capped, unusable values ignored; backoff within its ceilings; 400/401/403/404/422 not retried; malformed or wrong-size responses → request error; key and text never in errors or logs · mutations: 22 of 24 killed; 2 equivalent (Retry-After sign check, now removed as dead code; passage_embed = embed for bge-small) | Measured before installing (owner approved): ~60 MB wheels, 67 MB model; RAM per process ~200 MiB loaded, peak 309-760 MiB with the ONNX arena vs 203-208 MiB without (15-20 % slower) → arena off by default. Measured the approximate token counter: 1.2-1.9x for English but 0.70x for German compounds: it can undercount (ADR-024 amended); exact counter added, ingest switches in TASK-07.05. Throughput on this machine ~2 chunks/s for ~440-token chunks with 1 thread (TASK-07.07 benchmarks). respx dropped in favour of httpx.MockTransport. |
 | TASK-07.02 | Embedding profiles / versioning | NOT_STARTED | 07.01 | | | | |
 | TASK-07.03 | Qdrant index wrapper (mandatory tenant filter) | NOT_STARTED | 07.02 | | | | |
 | TASK-07.04 | Sparse BM25 encoder | NOT_STARTED | 07.01 | | | | |

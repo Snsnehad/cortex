@@ -720,6 +720,16 @@ Tests build their PDFs with pypdf (`tests/unit/test_pdf_parser.py: make_pdf`); g
 
 Use `run.held_transaction()` for any final write of a job's work.
 
+### Embeddings (TASK-07.01)
+
+`create_embedding_provider(settings.embeddings)` returns an `EmbeddingProvider` (`app/rag/embeddings/`): `embed_documents(texts)` for chunks, `embed_query(text)` for questions, `dimensions`, `aclose()`.
+
+- `fastembed` (default): local bge-small ONNX model, downloaded on first use into `embeddings.cache_dir` (`model_cache/`, git-ignored; on Windows huggingface_hub warns that it cannot use symlinks: harmless, set `HF_HUB_DISABLE_SYMLINKS_WARNING=1`). Keep `onnx_memory_arena=false` unless you have measured otherwise.
+- `openai_compatible`: `embeddings.base_url` (+ `api_key`); retries 429/5xx/timeouts; any other 4xx is permanent.
+- Tests: use `FakeEmbedder` (deterministic, related texts are closer); the contract tests in `tests/unit/test_embedding_contract.py` run against the fake and the real model. Mock HTTP with `httpx.MockTransport` passed as `transport=`.
+- Errors: `EmbeddingUnavailableError` → retry later; `EmbeddingRequestError` → permanent. Never put texts or keys in messages.
+- Exact token counts: `await provider.token_counter()` (fastembed) → `TokenizerCounter`.
+
 ### Extraction limits (TASK-06.07)
 
 Settings `ingestion.max_pages` (2000), `ingestion.max_characters` (5,000,000), `ingestion.max_extraction_seconds` (240; must be below `worker.job_lease_seconds` and `worker.task_soft_time_limit_seconds`). `pipeline.extract` builds an `ExtractionBudget` and hands it to the parser:

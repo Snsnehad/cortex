@@ -286,6 +286,14 @@ Newest session first. Each entry is the handoff for the next session.
 - **Pre-existing bug found and fixed**: Celery's soft time limit is raised by a signal handler; when it strikes while the loop waits (almost always during ingest) it escaped `runner.run`, leaving the job coroutine pending to resume in the *next* task. `run_async` now cancels the stranded work with a reason and `run_job` records `TIME_LIMIT_EXCEEDED` (ADR-004 amendment 2). Reproduced in a test with a selector that raises from `select()`.
 - Mutation run: 24/24 killed after two tests were added (a PDF of failing pages must still hit the time limit; the job task's cancellation must be cleared).
 
-**Exact next task:** **TASK-07.01**: embedding providers behind one interface (`embed_documents`, `embed_query`, dimensions, profile): fastembed (bge-small, ONNX, local), OpenAI-compatible HTTP, and a deterministic fake for tests. Before adding fastembed, measure its install size and the worker's RAM with the model loaded (B-02 note: raise `worker.mem_limit` only if needed), and show the owner the numbers. Also from TASK-06.05/06.06: Phase 7 swaps ApproximateTokenCounter for the model's tokenizer and measures the estimate's error.
+- TASK-06.07 CI on main: run 46164977123 SUCCESS (1770 passed, 0 skipped).
+- **Owner's decision (2026-11-28): install fastembed and measure** (shown first: ~60 MB of wheels, 67 MB model, RAM estimate).
+- **TASK-07.01 COMPLETED**: `EmbeddingProvider` + FastEmbedProvider / OpenAICompatibleProvider / FakeEmbedder, `TokenizerCounter`. 1821 passed, 1 skipped (52 new tests; the contract runs against the real model, cached in `model_cache/` and in CI).
+- Measured: model loaded ~200 MiB RSS; the ONNX memory arena pushed peaks to 309-760 MiB (batch 4-32); off, 203-208 MiB at any batch for 15-20 % less speed → off by default. ~2 chunks/s per process here.
+- **Measured and corrected**: ApproximateTokenCounter is 1.2-1.9x for English but **0.70x for German compounds** (it can undercount; ADR-024 amended). The ingest worker should use the exact counter once it loads the model (TASK-07.05); re-chunk documents processed before.
+- Dropped respx: httpx.MockTransport covers the HTTP tests.
+- Mutation: 22/24 killed, 2 equivalent (one was dead code, removed).
+
+**Exact next task:** **TASK-07.02**: embedding profiles: a registry from settings (provider, model, dimensions, version → profile name → Qdrant collection name); knowledge bases stay pinned to the profile they were created with (already stored); a startup check that the configured model's dimensions match the profile/collection (refuse to start or index on mismatch). Test: mismatched dimensions refuse to start/index.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

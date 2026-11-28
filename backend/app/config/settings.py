@@ -116,9 +116,22 @@ class EmbeddingSettings(BaseModel):
     # The model's input limit in tokens (bge-small: 512). Chunks stay below it, leaving
     # room for the model's own special tokens (TASK-06.05).
     max_input_tokens: int = Field(default=512, ge=16)
+    # fastembed (local ONNX model, TASK-07.01). The model files are downloaded once into
+    # cache_dir (keep it on a real disk: in containers /tmp is memory). threads: ONNX
+    # threads per worker process. The ONNX memory arena is off by default: measured on
+    # bge-small, it raised peak memory from ~205 MiB to 310-760 MiB (batch 4-32) for
+    # 15-20 % more speed.
+    cache_dir: str = "model_cache"
+    threads: int = Field(default=1, ge=1, le=64)
+    onnx_memory_arena: bool = False
     # Only used by the openai_compatible provider.
     base_url: str | None = None
     api_key: SecretStr | None = None
+    timeout_seconds: float = Field(default=30.0, gt=0, le=300)
+    # Retries of 429, 5xx, timeouts and connection errors (exponential backoff with jitter,
+    # honouring Retry-After up to retry_max_wait_seconds).
+    max_retries: int = Field(default=3, ge=0, le=10)
+    retry_max_wait_seconds: float = Field(default=20.0, gt=0, le=120)
 
     @property
     def profile(self) -> str:

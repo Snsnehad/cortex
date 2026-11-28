@@ -52,7 +52,7 @@ test-results/
 /storage/
 /uploads/
 .data/
-/model_cache/
+model_cache/
 .cache/
 *.onnx
 

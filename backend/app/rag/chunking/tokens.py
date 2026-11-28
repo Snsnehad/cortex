@@ -14,13 +14,19 @@ but never longer than the model can read. The rules, per piece of text:
 * each punctuation or symbol character: 1 token;
 * each CJK / Hangul / kana character: 1 token (those scripts are tokenized per character).
 
-Phase 7 replaces this with the exact tokenizer behind the same ``TokenCounter`` protocol
-and measures how far off the estimate was.
+**Measured (2026-11-28, TASK-07.01) against bge-small's real tokenizer:** the estimate is
+1.2-1.9x the real count for English (chunks come out up to half the intended size), but
+it *undercounts* long compound words (0.70x for a German sentence), so the "never too
+long" intent does not hold for every language. ``TokenizerCounter`` gives exact counts from
+the model's own tokenizer; the ingest worker switches to it when it loads the model
+(TASK-07.05). ADR-024 records this.
 """
 
 import math
 import re
 from typing import Protocol
+
+from tokenizers import Tokenizer
 
 
 class TokenCounter(Protocol):
@@ -30,6 +36,22 @@ class TokenCounter(Protocol):
 # CJK unified ideographs, Hiragana/Katakana, Hangul syllables (and their extensions).
 _CJK = "\u3040-\u30ff\u3400-\u4dbf\u4e00-\u9fff\uac00-\ud7af\uf900-\ufaff"
 _PIECE = re.compile(rf"[{_CJK}]|\d+|[^\W\d_{_CJK}]+|[^\w\s]|_")
+
+
+class TokenizerCounter:
+    """Exact counts from the embedding model's own tokenizer (TASK-07.01).
+
+    Special tokens are not counted: the chunk budget already leaves room for them. The
+    tokenizer is copied, because the model's instance truncates to its input limit (a
+    count must see the whole text) and must keep doing so for embedding."""
+
+    def __init__(self, tokenizer: Tokenizer) -> None:
+        self._tokenizer = Tokenizer.from_str(tokenizer.to_str())
+        self._tokenizer.no_truncation()
+        self._tokenizer.no_padding()
+
+    def count(self, text: str) -> int:
+        return len(self._tokenizer.encode(text, add_special_tokens=False).ids)
 
 
 class ApproximateTokenCounter:
