@@ -107,6 +107,9 @@ class AuthSettings(BaseModel):
     refresh_cookie_secure: bool = False
 
 
+PROFILE_NAME_MAX = 120  # knowledge_bases / document_chunks .embedding_profile
+
+
 class EmbeddingSettings(BaseModel):
     provider: Literal["fastembed", "openai_compatible"] = "fastembed"
     model: str = "BAAI/bge-small-en-v1.5"
@@ -142,6 +145,17 @@ class EmbeddingSettings(BaseModel):
         """
         model = self.model.rsplit("/", 1)[-1].lower()
         return f"{model}__{self.dimensions}__v{self.profile_version}"
+
+    @model_validator(mode="after")
+    def _check_profile_fits(self) -> Self:
+        # knowledge_bases.embedding_profile and document_chunks.embedding_profile are
+        # varchar(120): a longer name could not be stored (TASK-07.02).
+        if len(self.profile) > PROFILE_NAME_MAX:
+            raise ValueError(
+                f"embedding profile name {self.profile!r} is longer than {PROFILE_NAME_MAX} "
+                "characters; use a shorter embeddings.model name"
+            )
+        return self
 
 
 class LLMSettings(BaseModel):

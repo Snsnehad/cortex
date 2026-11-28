@@ -392,6 +392,28 @@ async def test_the_configured_limits_apply(
     assert "Split it into smaller documents" in (fresh.error_message or "")
 
 
+async def test_a_knowledge_base_pinned_to_another_profile_is_not_indexed(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    """After a model change the old knowledge bases keep their profile: their documents
+    are refused (reindex first) instead of mixing vectors of two models."""
+    async with session_factory() as session:
+        await session.execute(
+            update(KnowledgeBase)
+            .where(KnowledgeBase.id == world["kb"].id)
+            .values(embedding_profile="old-model__768__v1")
+        )
+        await session.commit()
+    document, job_id = await add(session_factory, storage, world, b"Some text.")
+
+    result = await ingest(session_factory, storage, job_id, test_settings)
+
+    assert (result.outcome, result.error_code) == (Outcome.FAILED, "EMBEDDING_PROFILE_MISMATCH")
+    fresh, job, chunks = await state(session_factory, document, job_id)
+    assert (fresh.status, job.attempts, chunks) == (DocumentStatus.FAILED, 1, [])
+    assert "old-model__768__v1" in (fresh.error_message or "")
+
+
 # --- transient failures ---------------------------------------------------------------------
 
 

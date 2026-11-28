@@ -3,7 +3,7 @@
 > Source of truth for **status**. Definitions and completion conditions live in [PROJECT_PLAN.md](PROJECT_PLAN.md).
 > A task is `COMPLETED` only when: implementation finished, relevant tests **executed and passing**, acceptance criteria met, docs updated.
 > Statuses: `NOT_STARTED` · `IN_PROGRESS` · `BLOCKED` · `COMPLETED` · `NEEDS_REVIEW`
-> Last updated: 2026-11-28 (Session 2, after TASK-07.01)
+> Last updated: 2026-11-28 (Session 2, after TASK-07.02)
 
 ## Summary
 
@@ -16,7 +16,7 @@
 | PHASE-04 | Upload & storage | COMPLETED | 6 / 6 |
 | PHASE-05 | Background processing | COMPLETED | 6 / 6 |
 | PHASE-06 | Extraction & chunking | COMPLETED | 7 / 7 |
-| PHASE-07 | Embeddings & Qdrant | IN_PROGRESS | 1 / 7 (+1 stretch) |
+| PHASE-07 | Embeddings & Qdrant | IN_PROGRESS | 2 / 7 (+1 stretch) |
 | PHASE-08 | Dense & sparse retrieval | NOT_STARTED | 0 / 5 |
 | PHASE-09 | Hybrid & reranking | NOT_STARTED | 0 / 4 |
 | PHASE-10 | RAG & LLM | NOT_STARTED | 0 / 7 |
@@ -28,8 +28,8 @@
 | PHASE-16 | Production deployment | NOT_STARTED | 0 / 5 |
 | PHASE-17 | Documentation & portfolio | NOT_STARTED | 0 / 4 |
 
-**Current task:** TASK-07.02 — embedding profiles (registry → collection name, dimensions); KB pinned to its profile; startup check that model dimensions match the collection.
-**Next task:** TASK-07.03 (vector index wrapper over Qdrant).
+**Current task:** TASK-07.03 — vector index wrapper over Qdrant: ensure collection (dense cosine + sparse idf), payload indexes, batch upsert, delete/count by filter; refuses searches without a tenant filter.
+**Next task:** TASK-07.04 (sparse encoder, fastembed Qdrant/bm25).
 
 ## Known blockers
 
@@ -138,7 +138,7 @@ Column key: **Dep** = dependencies · **Files** = created/modified · **Tests** 
 | ID | Description | Status | Dep | Files | Tests | Result | Notes / remaining |
 |---|---|---|---|---|---|---|---|
 | TASK-07.01 | Embedding providers (fastembed, openai-compat, fake) | COMPLETED | 01.03 | app/rag/embeddings/base.py (EmbeddingProvider protocol, EmbeddingUnavailableError / EmbeddingRequestError, check_vectors), fake.py (FakeEmbedder: feature hashing, unit vectors), local.py (FastEmbedProvider: lazy load, thread + lock, arena off, token_counter()), openai_compatible.py (batching, timeouts, retries with jitter + Retry-After cap, order by index, shape checks), __init__.py (create_embedding_provider), app/rag/chunking/tokens.py (TokenizerCounter; measured note on the estimate), settings (cache_dir, threads, onnx_memory_arena, timeout_seconds, max_retries, retry_max_wait_seconds) + .env.example, .gitignore (model_cache/ at any level), CI (model cache), pyproject/uv.lock (fastembed), DECISIONS ADR-024 amendment + ADR-026, TECH_STACK | tests/unit/test_embedding_contract.py (26: contract × fake + local model, local specifics, exact counter, factory), test_embeddings_openai_compatible.py (26, MockTransport) | ruff · mypy · pytest 1821 passed, 1 skipped · contract (fake and real bge-small): provider type, 384 dims, one vector per text, empty in → empty out, batching/order do not change vectors, deterministic, unit length, related passage closer than unrelated · local: lazy load and release, wrong configured dimensions caught, unknown model → request error, failed download → temporary, settings reach ONNX (arena, threads, cache) · exact counter: whole text counted (2000 tokens, not 512), no special tokens, model's own truncation untouched · HTTP: batches, order by index, model + bearer key, no key → no header, nothing to embed → no request; 429/500/503/timeout/connection retried then OK; retries run out → unavailable after 1 + max_retries calls; Retry-After honoured, capped, unusable values ignored; backoff within its ceilings; 400/401/403/404/422 not retried; malformed or wrong-size responses → request error; key and text never in errors or logs · mutations: 22 of 24 killed; 2 equivalent (Retry-After sign check, now removed as dead code; passage_embed = embed for bge-small) | Measured before installing (owner approved): ~60 MB wheels, 67 MB model; RAM per process ~200 MiB loaded, peak 309-760 MiB with the ONNX arena vs 203-208 MiB without (15-20 % slower) → arena off by default. Measured the approximate token counter: 1.2-1.9x for English but 0.70x for German compounds: it can undercount (ADR-024 amended); exact counter added, ingest switches in TASK-07.05. Throughput on this machine ~2 chunks/s for ~440-token chunks with 1 thread (TASK-07.07 benchmarks). respx dropped in favour of httpx.MockTransport. |
-| TASK-07.02 | Embedding profiles / versioning | NOT_STARTED | 07.01 | | | | |
+| TASK-07.02 | Embedding profiles / versioning | COMPLETED | 07.01 | app/rag/embeddings/profiles.py (EmbeddingProfile, collection_name, ProfileRegistry.require/check_collection, known_dimensions from fastembed's model list, check_embedding_configuration; EMBEDDING_PROFILE_MISMATCH), app/workers/celery_app.py (worker_init check → exit 1), app/workers/tasks.py (ingest refuses a KB pinned to another profile), app/config/settings.py (profile name ≤ 120), DECISIONS ADR-008 implementation note, API_SPECIFICATION | tests/unit/test_embedding_profiles.py (17), test_ingest_task.py (+1) | ruff · mypy · pytest 1839 passed, 1 skipped · profile from settings; collection names readable, [a-z0-9_] only, stable, distinct for names that slug alike and per version · active profile served; any other refused with code and a reindex message · collection of another size refused · fastembed dimensions known without download (case-insensitive model name); remote unknown in advance; unsupported local model refused · wrong dimensions refused; remote without URL refused; working configurations pass · profile name over 120 rejected (boundary) · worker: wrong dimensions → critical log + exit 1 (Celery swallows ordinary exceptions from signal handlers, so SystemExit), good configuration logs the profile, the check is connected to worker_init · ingest of a KB pinned to an old profile → FAILED EMBEDDING_PROFILE_MISMATCH, no chunks, one attempt · existing test: new KBs pinned to the active profile · mutations: 12 of 12 killed | Decided: the profile name keeps its existing format (no provider in the name: stored data stays valid; bump the version when vectors would differ). The API process still imports neither fastembed nor onnxruntime (checked); the worker's main process now imports fastembed at start (~63 MiB, shared with forked children) to read the model list. The collection-size check is ready for TASK-07.03's ensure-collection. |
 | TASK-07.03 | Qdrant index wrapper (mandatory tenant filter) | NOT_STARTED | 07.02 | | | | |
 | TASK-07.04 | Sparse BM25 encoder | NOT_STARTED | 07.01 | | | | |
 | TASK-07.05 | Pipeline embed/index/finalize | NOT_STARTED | 07.03, 07.04, 06.06 | | | | |

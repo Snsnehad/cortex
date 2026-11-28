@@ -730,6 +730,12 @@ Use `run.held_transaction()` for any final write of a job's work.
 - Errors: `EmbeddingUnavailableError` → retry later; `EmbeddingRequestError` → permanent. Never put texts or keys in messages.
 - Exact token counts: `await provider.token_counter()` (fastembed) → `TokenizerCounter`.
 
+### Embedding profiles (TASK-07.02)
+
+- A knowledge base keeps the profile it was created with (`<model>__<dims>__v<version>`). Changing the model or dimensions means bumping `CORTEX_EMBEDDINGS__PROFILE_VERSION`: a new profile and a new Qdrant collection (`ProfileRegistry.collection_name`). Existing knowledge bases then answer `EMBEDDING_PROFILE_MISMATCH` until reindexed.
+- The worker checks the configuration at start and exits with code 1 if the dimensions do not match the model (look for `worker.embedding_configuration_invalid` in its log).
+- Any code that embeds or searches for a knowledge base calls `ProfileRegistry(settings).require(kb.embedding_profile)` first.
+
 ### Extraction limits (TASK-06.07)
 
 Settings `ingestion.max_pages` (2000), `ingestion.max_characters` (5,000,000), `ingestion.max_extraction_seconds` (240; must be below `worker.job_lease_seconds` and `worker.task_soft_time_limit_seconds`). `pipeline.extract` builds an `ExtractionBudget` and hands it to the parser:

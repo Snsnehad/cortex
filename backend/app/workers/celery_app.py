@@ -33,6 +33,7 @@ from celery import Celery, signals
 
 from app.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
+from app.rag.embeddings.profiles import EmbeddingConfigurationError, check_embedding_configuration
 from app.workers import runtime
 
 logger = get_logger("cortex.worker")
@@ -104,6 +105,19 @@ def _task_finished(task_id: str, state: str | None = None, **_: Any) -> None:
     duration_ms = round((time.perf_counter() - started) * 1000, 1) if started else None
     logger.info("task.finished", state=state, duration_ms=duration_ms)
     structlog.contextvars.unbind_contextvars("task_id", "task_name")
+
+
+@signals.worker_init.connect
+def _check_embedding_configuration(**_: Any) -> None:
+    """Refuse to start with an embedding configuration that cannot work (TASK-07.02):
+    better a worker that does not start than one that fails every document. Celery logs
+    and swallows ordinary exceptions from signal handlers, so this exits explicitly."""
+    try:
+        profile = check_embedding_configuration(runtime.current_settings())
+    except EmbeddingConfigurationError as exc:
+        logger.critical("worker.embedding_configuration_invalid", reason=str(exc))
+        raise SystemExit(1) from exc
+    logger.info("worker.embedding_profile", profile=profile.name)
 
 
 @signals.worker_process_shutdown.connect

@@ -21,6 +21,7 @@ from sqlalchemy import select, text, update
 from app.core.logging import get_logger
 from app.models import Document, JobStage, JobStatus, JobType, KnowledgeBase
 from app.rag.chunking.tokens import ApproximateTokenCounter
+from app.rag.embeddings.profiles import ProfileMismatchError, ProfileRegistry
 from app.rag.ingestion import pipeline
 from app.rag.ingestion.parsed import ExtractionError, ExtractionLimits
 from app.rag.ingestion.pipeline import ChunkingOptions
@@ -100,6 +101,10 @@ async def _load_source(run: JobRun) -> _Source:
     if row is None:  # deleted meanwhile (its job went with it)
         raise JobLostError(str(claim.job_id))
     document, knowledge_base = row
+    try:  # never make vectors with a model the knowledge base was not built with
+        ProfileRegistry(run.config).require(knowledge_base.embedding_profile)
+    except ProfileMismatchError as exc:
+        raise PermanentError(exc.code, exc.message) from exc
     return _Source(
         storage_key=document.storage_key,
         mime_type=document.mime_type,

@@ -294,6 +294,11 @@ Newest session first. Each entry is the handoff for the next session.
 - Dropped respx: httpx.MockTransport covers the HTTP tests.
 - Mutation: 22/24 killed, 2 equivalent (one was dead code, removed).
 
-**Exact next task:** **TASK-07.02**: embedding profiles: a registry from settings (provider, model, dimensions, version → profile name → Qdrant collection name); knowledge bases stay pinned to the profile they were created with (already stored); a startup check that the configured model's dimensions match the profile/collection (refuse to start or index on mismatch). Test: mismatched dimensions refuse to start/index.
+- TASK-07.01 CI on main: run 46167179711 SUCCESS (1822 passed, 0 skipped; model cache created).
+- **TASK-07.02 COMPLETED**: `profiles.py` (EmbeddingProfile, collection names, ProfileRegistry, configuration checks); worker refuses to start on a dimension mismatch; ingest refuses KBs pinned to another profile. 1839 passed, 1 skipped; mutations 12/12.
+- Found: Celery's `Signal.send` catches `Exception` from handlers (logs and continues), so a startup check must raise `SystemExit` to actually stop the worker (tested).
+- Kept the profile name format (no provider in the name) so stored KB rows stay valid; documented in ADR-008's implementation note.
+
+**Exact next task:** **TASK-07.03**: vector index over Qdrant (`qdrant-client`, check its size before adding, as with fastembed): ensure collection per profile (dense cosine, size = profile dimensions; sparse vectors with `idf` modifier; `check_collection` on an existing one), payload indexes (`organization_id` as tenant, `knowledge_base_id`, `document_id`), batch upsert, delete by filter, count by filter; search methods refuse to run without an organization filter. Integration tests against the compose Qdrant (port 16333; CI has it as a service).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
