@@ -23,7 +23,7 @@
 | Concern | Choice | Why |
 |---|---|---|
 | Vector DB | Qdrant (Docker; pinned ≥ 1.12) | Dense + sparse named vectors, IDF modifier, payload indexes, tenant indexing. |
-| Qdrant client | qdrant-client | Official. |
+| Qdrant client | httpx against Qdrant's REST API (`app/rag/index/vector_index.py`) | Not qdrant-client: importing it costs ~79 MiB per process (ADR-027). |
 | Local embeddings / sparse / rerank | FastEmbed (ONNX Runtime) | No PyTorch; CPU; offline tests (ADR-012). |
 | Dense model (default) | `BAAI/bge-small-en-v1.5` (384-d) | Good quality/size ratio for CPU. |
 | Sparse model | `Qdrant/bm25` | Classic BM25 term weighting; IDF in Qdrant. |

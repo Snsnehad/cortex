@@ -730,6 +730,16 @@ Use `run.held_transaction()` for any final write of a job's work.
 - Errors: `EmbeddingUnavailableError` → retry later; `EmbeddingRequestError` → permanent. Never put texts or keys in messages.
 - Exact token counts: `await provider.token_counter()` (fastembed) → `TokenizerCounter`.
 
+### Vector index (TASK-07.03)
+
+`VectorIndex.create(settings)` (`app/rag/index/vector_index.py`) talks to Qdrant's REST API with httpx (no qdrant-client: ADR-027).
+
+- Every count, delete and search takes a `TenantScope(organization_id, knowledge_base_ids=(), document_ids=())`; without one the call is refused before anything is sent. Never build Qdrant filters by hand elsewhere.
+- `ensure_collection(profile)` is called by every operation; it creates or checks the profile's collection once per process.
+- Points carry ids only (`IndexedChunk`); text stays in PostgreSQL.
+- Errors: `VectorIndexUnavailableError` → retry later; `VectorIndexError` → permanent.
+- Integration tests use a unique `collection_prefix` per test and delete their collections; after a test run `GET http://127.0.0.1:16333/collections` should show none from tests.
+
 ### Embedding profiles (TASK-07.02)
 
 - A knowledge base keeps the profile it was created with (`<model>__<dims>__v<version>`). Changing the model or dimensions means bumping `CORTEX_EMBEDDINGS__PROFILE_VERSION`: a new profile and a new Qdrant collection (`ProfileRegistry.collection_name`). Existing knowledge bases then answer `EMBEDDING_PROFILE_MISMATCH` until reindexed.

@@ -299,6 +299,11 @@ Newest session first. Each entry is the handoff for the next session.
 - Found: Celery's `Signal.send` catches `Exception` from handlers (logs and continues), so a startup check must raise `SystemExit` to actually stop the worker (tested).
 - Kept the profile name format (no provider in the name) so stored KB rows stay valid; documented in ADR-008's implementation note.
 
-**Exact next task:** **TASK-07.03**: vector index over Qdrant (`qdrant-client`, check its size before adding, as with fastembed): ensure collection per profile (dense cosine, size = profile dimensions; sparse vectors with `idf` modifier; `check_collection` on an existing one), payload indexes (`organization_id` as tenant, `knowledge_base_id`, `document_id`), batch upsert, delete by filter, count by filter; search methods refuse to run without an organization filter. Integration tests against the compose Qdrant (port 16333; CI has it as a service).
+- TASK-07.02 CI on main: run 46168285839 SUCCESS (1840 passed, 0 skipped; model cache restored).
+- **Owner's decision (2026-11-28): Qdrant via httpx + REST, not qdrant-client** (measured: client import +79 MiB RSS per process; ADR-027). qdrant-client was installed for the measurement and removed again (lock file unchanged).
+- **TASK-07.03 COMPLETED**: `app/rag/index/vector_index.py`. 1872 passed, 1 skipped (33 integration tests against Qdrant 1.20.2). Mutations 27/27 after adding tests for 5 survivors (one test claimed to cover connection errors but timed out instead on Windows).
+- Qdrant left clean after every test and mutation run (no collections).
+
+**Exact next task:** **TASK-07.04**: sparse encoder with fastembed `Qdrant/bm25` (`SparseTextEmbedding`): `encode_documents(texts)` / `encode_query(text)` → `SparseVector`; loaded lazily like the dense model; measure its download size and RAM first (owner's rule). Unit tests: non-empty sparse vectors for normal text, empty text → empty vector, the same word gives the same index, query vs document encoding.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
