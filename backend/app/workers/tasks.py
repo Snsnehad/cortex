@@ -5,19 +5,29 @@ Tasks are ``shared_task``s so they bind to whichever Celery app is current (the 
 app, or one built by a test with its own settings).
 """
 
+import hashlib
+import tempfile
+import time
 import uuid
+from contextlib import aclosing
 from dataclasses import asdict, dataclass
-from typing import Any
+from functools import partial
+from typing import IO, Any
 
 from anyio import to_thread
 from celery import Task, shared_task
-from sqlalchemy import select, text
+from sqlalchemy import select, text, update
 
 from app.core.logging import get_logger
-from app.models import Document, JobStatus, JobType
+from app.models import Document, JobStage, JobStatus, JobType, KnowledgeBase
+from app.rag.chunking.tokens import ApproximateTokenCounter
+from app.rag.ingestion import pipeline
+from app.rag.ingestion.parsed import ExtractionError
+from app.rag.ingestion.pipeline import ChunkingOptions
+from app.repositories.chunks import ChunkRepository
 from app.repositories.jobs import JobRepository
 from app.services.jobs import JobService
-from app.storage import StorageUnavailableError
+from app.storage import ObjectNotFoundError, StorageUnavailableError
 from app.workers.base import (
     JobLostError,
     JobRun,
@@ -52,18 +62,168 @@ def ping() -> str:
     return run_async(_ping)
 
 
-# --- ingest (TASK-05.04 placeholder; the pipeline is Phase 6) -------------------------------
+# --- ingest (TASK-06.06: extract → clean → chunk → store) -----------------------------------
 
-PROCESSING_NOT_AVAILABLE = "PROCESSING_NOT_AVAILABLE"
+FILE_MISSING = "FILE_MISSING"
+FILE_CHANGED = "FILE_CHANGED"
+STORAGE_UNAVAILABLE = "STORAGE_UNAVAILABLE"
+SPOOL_IN_MEMORY_BYTES = 4 * 1024 * 1024  # larger files spill to a temporary file on disk
+
+
+@dataclass(frozen=True, slots=True)
+class _Source:
+    storage_key: str
+    mime_type: str
+    content_hash: str
+    knowledge_base_id: uuid.UUID
+    options: ChunkingOptions
+
+
+async def _load_source(run: JobRun) -> _Source:
+    claim = run.claim
+    async with run.session_factory() as session:
+        row = (
+            await session.execute(
+                select(Document, KnowledgeBase)
+                .join(
+                    KnowledgeBase,
+                    (KnowledgeBase.id == Document.knowledge_base_id)
+                    & (KnowledgeBase.organization_id == Document.organization_id),
+                )
+                .where(
+                    Document.id == claim.document_id,
+                    Document.organization_id == claim.organization_id,
+                )
+            )
+        ).first()
+        await session.commit()  # read-only; end the transaction
+    if row is None:  # deleted meanwhile (its job went with it)
+        raise JobLostError(str(claim.job_id))
+    document, knowledge_base = row
+    return _Source(
+        storage_key=document.storage_key,
+        mime_type=document.mime_type,
+        content_hash=document.content_hash,
+        knowledge_base_id=knowledge_base.id,
+        options=ChunkingOptions(
+            embedding_profile=knowledge_base.embedding_profile,
+            chunk_size_tokens=knowledge_base.chunk_size_tokens,
+            chunk_overlap_tokens=knowledge_base.chunk_overlap_tokens,
+            max_input_tokens=run.config.embeddings.max_input_tokens,
+        ),
+    )
+
+
+async def _download(run: JobRun, source: _Source) -> IO[bytes]:
+    """The stored file in a seekable buffer: memory up to SPOOL_IN_MEMORY_BYTES, a temporary
+    file beyond. Checked against the hash recorded at upload."""
+    buffer = tempfile.SpooledTemporaryFile(max_size=SPOOL_IN_MEMORY_BYTES)  # noqa: SIM115
+    digest = hashlib.sha256()
+    limit = run.config.storage.max_upload_bytes
+    size = 0
+    try:
+        async with aclosing(run.storage.iter_chunks(source.storage_key)) as parts:
+            async for part in parts:
+                size += len(part)
+                if size > limit:
+                    break  # cannot match the hash; stop reading
+                digest.update(part)
+                buffer.write(part)
+    except ObjectNotFoundError as exc:
+        buffer.close()
+        raise PermanentError(
+            FILE_MISSING, "The stored file is missing. Upload the document again."
+        ) from exc
+    except StorageUnavailableError as exc:
+        buffer.close()
+        raise TransientError(STORAGE_UNAVAILABLE, "File storage is unavailable.") from exc
+    except BaseException:
+        buffer.close()
+        raise
+    if size > limit or digest.hexdigest() != source.content_hash:
+        buffer.close()
+        raise PermanentError(
+            FILE_CHANGED,
+            "The stored file does not match the uploaded one. Upload the document again.",
+        )
+    buffer.seek(0)
+    return buffer
+
+
+def _millis(started: float) -> int:
+    return round((time.perf_counter() - started) * 1000)
 
 
 async def _ingest(run: JobRun) -> dict[str, Any] | None:
-    # Until the Phase 6 pipeline exists, say so plainly instead of pretending: the document
-    # fails with a clear code and can be reprocessed (TASK-05.05) once processing exists.
-    raise PermanentError(
-        PROCESSING_NOT_AVAILABLE,
-        "Document processing is not available yet. Reprocess the document later.",
+    """Stages 1-3 of ingestion. The chunks replace the document's previous ones in one
+    transaction that commits only while this worker holds the job; on success the job runner
+    marks the job SUCCEEDED and the document READY (Phase 7 adds embedding before that)."""
+    claim = run.claim
+    await run.heartbeat(JobStage.EXTRACTING)
+    source = await _load_source(run)
+
+    started = time.perf_counter()
+    file = await _download(run, source)
+    try:
+        extracted = await to_thread.run_sync(pipeline.extract, file, source.mime_type)
+    except ExtractionError as exc:
+        raise PermanentError(exc.code, exc.message) from exc
+    finally:
+        file.close()
+    extract_ms = _millis(started)
+
+    await run.heartbeat(JobStage.CHUNKING)
+    started = time.perf_counter()
+    chunks = await to_thread.run_sync(
+        partial(
+            pipeline.chunk,
+            extracted,
+            document_id=claim.document_id,
+            options=source.options,
+            counter=ApproximateTokenCounter(),
+        )
     )
+    chunk_ms = _millis(started)
+
+    started = time.perf_counter()
+    async with run.held_transaction(JobStage.CHUNKING) as session:
+        await ChunkRepository(session).replace(
+            organization_id=claim.organization_id,
+            knowledge_base_id=source.knowledge_base_id,
+            document_id=claim.document_id,
+            embedding_profile=source.options.embedding_profile,
+            chunks=chunks,
+        )
+        await session.execute(
+            update(Document)
+            .where(
+                Document.id == claim.document_id,
+                Document.organization_id == claim.organization_id,
+            )
+            .values(
+                page_count=extracted.document.page_count,
+                chunk_count=len(chunks),
+                embedding_profile=source.options.embedding_profile,
+            )
+        )
+    store_ms = _millis(started)
+
+    tokens = [c.token_count for c in chunks]
+    metrics: dict[str, Any] = {
+        **extracted.metrics,
+        "chunks": len(chunks),
+        "tokens_total": sum(tokens),
+        "tokens_max": max(tokens, default=0),
+        "token_counter": "approximate",
+        "duration_ms": {"extract": extract_ms, "chunk": chunk_ms, "store": store_ms},
+    }
+    logger.info(
+        "document.chunked",
+        document_id=str(claim.document_id),
+        chunks=len(chunks),
+        duration_ms=extract_ms + chunk_ms + store_ms,
+    )
+    return metrics
 
 
 @shared_task(bind=True, name=INGEST_TASK)

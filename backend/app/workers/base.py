@@ -26,7 +26,8 @@ source of truth, and a redelivered message cannot add attempts.
 
 import random
 import uuid
-from collections.abc import Awaitable, Callable
+from collections.abc import AsyncIterator, Awaitable, Callable
+from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from enum import StrEnum
 from typing import Any
@@ -35,9 +36,10 @@ from celery import Task
 from celery.exceptions import SoftTimeLimitExceeded
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
-from app.config.settings import WorkerSettings
+from app.config.settings import Settings, WorkerSettings
 from app.core.logging import get_logger
 from app.models import JobStage, JobStatus
+from app.repositories.jobs import JobRepository
 from app.services.jobs import Claim, JobService
 from app.storage import StorageBackend
 from app.workers.runtime import WorkerContext, run_async
@@ -107,12 +109,14 @@ class JobRun:
         factory: async_sessionmaker[AsyncSession],
         lease_seconds: int,
         storage: StorageBackend | None = None,
+        config: Settings | None = None,
     ) -> None:
         self.claim = claim
         self.session_factory = factory
         self._factory = factory
         self._lease_seconds = lease_seconds
         self._storage = storage
+        self._config = config
         self.removed_with_document = False
 
     @property
@@ -120,6 +124,34 @@ class JobRun:
         if self._storage is None:
             raise RuntimeError("this job run has no storage")
         return self._storage
+
+    @property
+    def config(self) -> Settings:
+        """The application settings (embedding limits, upload size, ...)."""
+        if self._config is None:
+            raise RuntimeError("this job run has no settings")
+        return self._config
+
+    @asynccontextmanager
+    async def held_transaction(self, stage: JobStage | None = None) -> AsyncIterator[AsyncSession]:
+        """A transaction that commits only while this worker holds the job.
+
+        It starts by renewing the lease with the fenced UPDATE, which also locks the job
+        row until the commit: a reconciler, a cancel (document delete) or a new claim waits
+        for this transaction instead of racing it. If the job is no longer ours, nothing is
+        written and ``JobLostError`` is raised."""
+        async with self._factory() as session:
+            job = await JobRepository(session).renew_lease(
+                self.claim.job_id,
+                self.claim.attempt,
+                lease_seconds=self._lease_seconds,
+                stage=stage,
+            )
+            if job is None:
+                await session.rollback()
+                raise JobLostError(str(self.claim.job_id))
+            yield session
+            await session.commit()
 
     def mark_removed_with_document(self) -> None:
         """The work deleted the document row, and with it (ON DELETE CASCADE) this job's
@@ -148,6 +180,7 @@ async def run_job(
     settings: WorkerSettings,
     rng: random.Random | None = None,
     storage: StorageBackend | None = None,
+    config: Settings | None = None,
 ) -> JobResult:
     """Claim ``job_id``, run ``work``, and record the outcome. Never raises for job
     failures; the returned ``JobResult`` tells the caller whether to re-enqueue."""
@@ -174,7 +207,7 @@ async def run_job(
             return JobResult(Outcome.RETRY, retry_in_seconds=delay, error_code=code)
         return JobResult(Outcome.FAILED, error_code=code)
 
-    run = JobRun(claim, factory, settings.job_lease_seconds, storage)
+    run = JobRun(claim, factory, settings.job_lease_seconds, storage, config)
     try:
         metrics = await work(run)
     except JobLostError:
@@ -211,6 +244,7 @@ async def _run_in_worker(context: WorkerContext, job_id: uuid.UUID, work: Work) 
         factory=context.session_factory,
         settings=context.settings.worker,
         storage=context.storage,
+        config=context.settings,
     )
 
 

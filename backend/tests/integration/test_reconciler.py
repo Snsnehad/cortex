@@ -22,10 +22,9 @@ from app.config import Settings
 from app.models import Document, DocumentStatus, JobStatus, JobType, ProcessingJob
 from app.repositories.jobs import JobRepository
 from app.services.jobs import JobService
-from app.workers.base import run_job
 from app.workers.queue import INGEST_TASK, CeleryJobQueue, create_producer
 from app.workers.runtime import WorkerContext
-from app.workers.tasks import PROCESSING_NOT_AVAILABLE, ReconcileReport, _ingest, reconcile
+from app.workers.tasks import ReconcileReport, reconcile
 from tests.integration.api_helpers import RecordingJobQueue, team
 from tests.integration.db_helpers import add_all_and_commit
 from tests.integration.factories import create_document, create_kb
@@ -236,25 +235,6 @@ async def test_a_broker_outage_is_counted_and_retried_on_a_later_run(
 
     assert (report.reenqueued, report.enqueue_failures) == (0, 1)
     assert (await load(session_factory, job))[0].status is JobStatus.QUEUED  # still waiting
-
-
-# --- the ingest task (placeholder until Phase 6) --------------------------------------------
-
-
-async def test_ingest_says_plainly_that_processing_is_not_available_yet(
-    test_settings: Settings, session_factory: Factory
-) -> None:
-    job = await new_job(session_factory)
-
-    result = await run_job(job.id, _ingest, factory=session_factory, settings=test_settings.worker)
-
-    assert result.error_code == PROCESSING_NOT_AVAILABLE
-    fresh, document = await load(session_factory, job)
-    assert (fresh.status, document.status, document.error_code) == (
-        JobStatus.FAILED,
-        DocumentStatus.FAILED,
-        PROCESSING_NOT_AVAILABLE,
-    )
 
 
 # --- the real broker ------------------------------------------------------------------------

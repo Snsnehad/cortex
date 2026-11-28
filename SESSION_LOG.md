@@ -231,7 +231,7 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-05.03 CI on main: run 46144699474 SUCCESS (834 passed, 0 skipped).
 - **TASK-05.04 COMPLETED**: post-commit enqueue (`app/workers/queue.py`, upload route), reconciler (`reconcile`, `cortex.reconcile_jobs`, beat schedule), ingest placeholder. 849 passed, 1 skipped.
-- **Decision (documented, reversible):** until the Phase 6 pipeline exists the ingest task fails documents with `PROCESSING_NOT_AVAILABLE` instead of pretending to succeed; TASK-05.05's reprocess endpoint will re-run them.
+- **Decision (documented, reversible; superseded by TASK-06.06):** until the Phase 6 pipeline exists the ingest task fails documents with `PROCESSING_NOT_AVAILABLE` instead of pretending to succeed; TASK-05.05's reprocess endpoint will re-run them.
 - **Resource findings (owner's rule):** API tests would have pushed every upload's job into the dev Redis → in-memory `RecordingJobQueue` in the test app. Real-broker tests left Celery routing keys (`_kombu.binding*.cortex-test-*`): 88 had accumulated since 05.01 → cleanup by pattern, leftovers deleted (only `cortex-test-*`; the real `cortex` queue's 3 keys kept), 0 after a full run. Beat ticks expire after one interval so they cannot pile up while no worker runs.
 - Concurrency lesson, third time: the gather-based "two reconcilers" test passed with locking removed. Rewritten deterministically (A holds its row locks while B runs); now the mutation fails. 10 mutants, all killed.
 - Slip: a heredoc with nested quotes failed in bash before running anything; switched to writing edit scripts with the Write tool.
@@ -276,6 +276,11 @@ Newest session first. Each entry is the handoff for the next session.
 - Tool pitfall: Python's `write_text` on Windows writes CRLF; the mutation script now restores files with `write_bytes`.
 - Deferred by design: chunk offsets in the *original* text (no schema column); the cleaned blocks' offset maps can provide them when citations are built.
 
-**Exact next task:** **TASK-06.06**: the ingest pipeline replaces the `cortex.ingest_document` placeholder: read the stored file → parser by detected type → `clean_document` → `chunk_document` (size/overlap from the knowledge base, `embeddings.max_input_tokens`, ApproximateTokenCounter, the KB's embedding profile) → replace the document's chunks in one transaction (delete old + insert new, under the job's fence) → document status/stats, job stage and metrics. ExtractionError codes become permanent job failures with the document marked failed. Integration tests against Postgres with RecordingJobQueue; light on RAM (targeted tests).
+- TASK-06.05 CI on main: run 46159355126 SUCCESS (1723 passed, 0 skipped).
+- **TASK-06.06 COMPLETED**: the ingest task is real (the `PROCESSING_NOT_AVAILABLE` placeholder of TASK-05.04 is gone). `pipeline.py` (extract/chunk, pure), `ChunkRepository.replace`, `JobRun.held_transaction` (fenced lease renewal that keeps the job row locked until commit, so a cancel or re-claim waits instead of racing). The stored file is checked against the upload's SHA-256 (`FILE_CHANGED`) and read with a size cap. 1741 passed, 1 skipped (20 new integration tests).
+- Mutation run: 16/16 killed. One was killed only by the run's own timeout: my fake endless storage never awaited, so the test's wait_for could not cancel it. Checked: no stray process, no temp file left; the fake now awaits, stops at 64 MiB, and the test asserts reading stopped at the limit.
+- Note: in the containers /tmp is tmpfs, so the spooled download (over 4 MiB) uses memory there; within limits for 25 MiB uploads. Re-measure worker RAM with real documents in Phase 7 as planned.
+
+**Exact next task:** **TASK-06.07**: resource limits for extraction: max pages (PDF), max extracted characters (all formats), per-task Celery soft/hard time limits for ingest; each with a clear error code and message (permanent for size limits; the soft time limit is already transient `TIME_LIMIT_EXCEEDED`). Settings with sane defaults in `.env.example`; tests for each limit, checked early (page count before extracting every page).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

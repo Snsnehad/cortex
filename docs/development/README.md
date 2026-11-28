@@ -706,3 +706,16 @@ Tests build their PDFs with pypdf (`tests/unit/test_pdf_parser.py: make_pdf`); g
 - Size: at most `min(chunk_size_tokens, max_input_tokens - 2)` tokens. Overlap: whole trailing sentences, up to `chunk_overlap_tokens`; the next chunk always moves forward.
 - Tokens are counted by `ApproximateTokenCounter` (overestimates on purpose; ADR-024) until Phase 7 brings the model's tokenizer behind the same `TokenCounter` protocol.
 - Ids: `chunk_id(document_id, embedding_profile, index)`; same input → same chunks and ids.
+
+### Ingest pipeline (TASK-06.06)
+
+`cortex.ingest_document` → `_ingest` (`app/workers/tasks.py`), run by `run_job` (claim, retries, fencing):
+
+1. Load the document and its knowledge base (chunk size/overlap, embedding profile).
+2. Download into a `SpooledTemporaryFile` (memory up to 4 MiB, then a temp file; in containers /tmp is a tmpfs), capped at `storage.max_upload_bytes` and checked against the upload's SHA-256: `FILE_MISSING` / `FILE_CHANGED` (permanent), `STORAGE_UNAVAILABLE` (retried).
+3. `pipeline.extract` (parser chosen by the detected MIME type, then cleaning) in a worker thread; `ExtractionError` → permanent failure with its code. Stage `EXTRACTING`.
+4. `pipeline.chunk` in a worker thread. Stage `CHUNKING`.
+5. In `run.held_transaction()`: replace the document's chunks for the profile and set `page_count`, `chunk_count`, `embedding_profile`. The transaction starts with the fenced lease renewal, which locks the job row until commit; a worker that lost the job writes nothing (`JobLostError`).
+6. `run_job` marks the job SUCCEEDED (metrics: counts and durations, never text) and the document READY.
+
+Use `run.held_transaction()` for any final write of a job's work.

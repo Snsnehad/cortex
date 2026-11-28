@@ -1,0 +1,483 @@
+"""The ingest task: extract → clean → chunk → store, fenced and idempotent (TASK-06.06).
+
+Runs the task's work directly through run_job (no worker container) with local storage in
+the test's temp directory, like the delete task's tests.
+"""
+
+import asyncio
+import hashlib
+import io
+import itertools
+import uuid
+from collections.abc import AsyncGenerator
+from pathlib import Path
+from typing import Any
+
+import pytest
+from sqlalchemy import select, text, update
+from sqlalchemy.exc import DBAPIError
+from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
+
+from app.config import Settings
+from app.core.tenancy import OrgContext
+from app.models import (
+    Document,
+    DocumentChunk,
+    DocumentStatus,
+    JobStatus,
+    KnowledgeBase,
+    OrgRole,
+    ProcessingJob,
+)
+from app.repositories.jobs import JobRepository
+from app.services.documents import DocumentService
+from app.storage import StorageUnavailableError
+from app.storage.local import LocalStorage
+from app.uploads import DetectedType, ReceivedFile
+from app.uploads.detect import MARKDOWN_MIME, PDF_MIME, TEXT_MIME
+from app.workers.base import JobLostError, JobRun, Outcome, run_job
+from app.workers.tasks import FILE_CHANGED, FILE_MISSING, _ingest
+from tests.integration.api_helpers import team
+from tests.integration.factories import create_kb
+from tests.unit.test_pdf_parser import make_pdf
+
+pytestmark = pytest.mark.anyio
+
+Factory = async_sessionmaker[AsyncSession]
+NL = chr(10)
+
+
+@pytest.fixture
+def storage(tmp_path: Path) -> LocalStorage:
+    return LocalStorage(tmp_path / "storage")
+
+
+@pytest.fixture
+async def world(session_factory: Factory) -> dict[str, Any]:
+    t = await team(session_factory)
+    t["kb"] = await create_kb(session_factory, t["org"], name="Handbook")
+    t["ctx"] = OrgContext(organization_id=t["org"].id, user=t["owner"], role=OrgRole.OWNER)
+    return t
+
+
+async def add(
+    factory: Factory,
+    storage: LocalStorage,
+    world: dict[str, Any],
+    content: bytes,
+    mime: str = TEXT_MIME,
+    kind: str = "text",
+) -> tuple[Document, uuid.UUID]:
+    upload = ReceivedFile(
+        filename="file",
+        declared_content_type=mime,
+        size_bytes=len(content),
+        sha256=hashlib.sha256(content).hexdigest(),
+        file=io.BytesIO(content),
+    )
+    async with factory() as session:
+        added = await DocumentService(session, storage).add(
+            world["ctx"], world["kb"].id, upload, DetectedType(mime, kind)
+        )
+    return added.document, added.job.id
+
+
+async def ingest(factory: Factory, storage: Any, job_id: uuid.UUID, settings: Settings) -> Any:
+    return await run_job(
+        job_id,
+        _ingest,
+        factory=factory,
+        settings=settings.worker,
+        storage=storage,
+        config=settings,
+    )
+
+
+async def state(
+    factory: Factory, document: Document, job_id: uuid.UUID
+) -> tuple[Document, ProcessingJob, list[DocumentChunk]]:
+    async with factory() as session:
+        fresh = await session.get(Document, document.id, populate_existing=True)
+        job = await session.get(ProcessingJob, job_id, populate_existing=True)
+        chunks = list(
+            await session.scalars(
+                select(DocumentChunk)
+                .where(DocumentChunk.document_id == document.id)
+                .order_by(DocumentChunk.chunk_index)
+            )
+        )
+    assert fresh is not None
+    assert job is not None
+    return fresh, job, chunks
+
+
+async def set_chunk_size(factory: Factory, world: dict[str, Any], size: int, overlap: int) -> None:
+    async with factory() as session:
+        await session.execute(
+            update(KnowledgeBase)
+            .where(KnowledgeBase.id == world["kb"].id)
+            .values(chunk_size_tokens=size, chunk_overlap_tokens=overlap)
+        )
+        await session.commit()
+
+
+TOPICS = ["vacation", "payroll", "travel", "security", "hiring", "training", "remote", "equipment"]
+
+
+def page_lines(page: int, sentences: int = 12) -> list[tuple[int, int, str]]:
+    """Lines that differ in words from page to page (lines differing only in digits would
+    rightly be taken for a running header and removed by the cleaner)."""
+    return [
+        (72, 720 - 20 * i, f"Page {page} {TOPICS[(page * 3 + i) % len(TOPICS)]} rule {i} applies.")
+        for i in range(sentences)
+    ]
+
+
+# --- the happy path -------------------------------------------------------------------------
+
+
+async def test_a_pdf_becomes_chunks_with_correct_pages(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    await set_chunk_size(session_factory, world, 64, 0)
+    pdf = make_pdf([page_lines(1), page_lines(2), page_lines(3)])
+    document, job_id = await add(session_factory, storage, world, pdf, PDF_MIME, "pdf")
+
+    result = await ingest(session_factory, storage, job_id, test_settings)
+
+    assert result.outcome is Outcome.SUCCEEDED
+    fresh, job, chunks = await state(session_factory, document, job_id)
+    assert (fresh.status, fresh.page_count, fresh.chunk_count) == (
+        DocumentStatus.READY,
+        3,
+        len(chunks),
+    )
+    assert fresh.embedding_profile == world["kb"].embedding_profile
+    assert len(chunks) > 3
+    for c in chunks:
+        assert c.page_start is not None
+        assert c.page_end is not None
+        mentioned = {p for p in (1, 2, 3) if f"Page {p} " in c.text}
+        assert mentioned <= set(range(c.page_start, c.page_end + 1))
+        assert (c.organization_id, c.knowledge_base_id) == (world["org"].id, world["kb"].id)
+        assert 0 < c.token_count <= 64
+    assert {c.page_start for c in chunks} == {1, 2, 3}
+    assert (job.status, job.stage) == (JobStatus.SUCCEEDED, None)
+    assert job.metrics is not None
+    assert job.metrics["chunks"] == len(chunks)
+    assert job.metrics["page_count"] == 3
+    assert job.metrics["token_counter"] == "approximate"
+    assert set(job.metrics["duration_ms"]) == {"extract", "chunk", "store"}
+
+
+async def test_markdown_sections_become_section_paths(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    content = NL.join(
+        ["# Benefits", "", "## Vacation", "", "Twenty five days.", "", "# Pay", "", "Monthly."]
+    )
+    document, job_id = await add(
+        session_factory, storage, world, content.encode(), MARKDOWN_MIME, "text"
+    )
+
+    await ingest(session_factory, storage, job_id, test_settings)
+
+    _, _, chunks = await state(session_factory, document, job_id)
+    assert [(c.section_path, c.page_start) for c in chunks] == [
+        ("Benefits", None),
+        ("Benefits > Vacation", None),
+        ("Pay", None),
+    ]
+    assert "Twenty five days." in chunks[1].text
+
+
+async def test_metrics_hold_counts_never_text(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    document, job_id = await add(session_factory, storage, world, b"Secret salary figures.\n")
+    await ingest(session_factory, storage, job_id, test_settings)
+    _, job, _ = await state(session_factory, document, job_id)
+    assert "salary" not in str(job.metrics)
+
+
+# --- idempotency ----------------------------------------------------------------------------
+
+
+async def test_reprocessing_replaces_the_chunks_instead_of_adding(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    content = (" ".join(f"Sentence number {i} is here." for i in range(200))).encode()
+    await set_chunk_size(session_factory, world, 64, 8)
+    document, job_id = await add(session_factory, storage, world, content)
+    await ingest(session_factory, storage, job_id, test_settings)
+    _, _, first = await state(session_factory, document, job_id)
+    assert all(b.char_start < a.char_end for a, b in itertools.pairwise(first))  # overlap 8
+
+    # Same settings: same chunks and ids. Larger chunks: fewer, and the old ones are gone.
+    await set_chunk_size(session_factory, world, 256, 0)
+    async with session_factory() as session:
+        again = await DocumentService(session, storage).reprocess(world["ctx"], document.id)
+    await ingest(session_factory, storage, again.job.id, test_settings)
+
+    fresh, _, second = await state(session_factory, document, again.job.id)
+    assert 0 < len(second) < len(first)
+    assert fresh.chunk_count == len(second)
+    assert [c.chunk_index for c in second] == list(range(len(second)))
+    assert second[0].id == first[0].id  # deterministic ids: index 0 is overwritten
+
+
+async def test_running_the_same_job_twice_after_a_lost_lease_gives_the_same_chunks(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    """At-least-once delivery: a second run (after the first worker's lease expired) must
+    produce exactly the same rows, not duplicates."""
+    content = (" ".join(f"Line {i} of the policy." for i in range(120))).encode()
+    await set_chunk_size(session_factory, world, 64, 0)
+    document, job_id = await add(session_factory, storage, world, content)
+    await ingest(session_factory, storage, job_id, test_settings)
+    _, _, first = await state(session_factory, document, job_id)
+    async with session_factory() as session:  # as if the success was never recorded
+        await session.execute(
+            update(ProcessingJob)
+            .where(ProcessingJob.id == job_id)
+            .values(status=JobStatus.RETRYING)
+        )
+        await session.commit()
+
+    await ingest(session_factory, storage, job_id, test_settings)
+
+    _, _, second = await state(session_factory, document, job_id)
+    assert [(c.id, c.content_hash) for c in second] == [(c.id, c.content_hash) for c in first]
+
+
+async def test_chunks_never_exceed_what_the_model_reads(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    """The KB asks for 512-token chunks, the model reads 64: the model's limit wins."""
+    await set_chunk_size(session_factory, world, 512, 0)
+    small_model = test_settings.model_copy(
+        update={"embeddings": test_settings.embeddings.model_copy(update={"max_input_tokens": 64})}
+    )
+    content = (" ".join(f"Rule {i} is binding." for i in range(200))).encode()
+    document, job_id = await add(session_factory, storage, world, content)
+
+    await ingest(session_factory, storage, job_id, small_model)
+
+    _, _, chunks = await state(session_factory, document, job_id)
+    assert len(chunks) > 1
+    assert max(c.token_count for c in chunks) <= 62
+
+
+# --- permanent failures ---------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    ("content", "mime", "kind", "code"),
+    [
+        (b"%PDF-1.7 this is not really a pdf", PDF_MIME, "pdf", "PDF_INVALID"),
+        (b"caf\xe9 is Latin-1\n", TEXT_MIME, "text", "TEXT_INVALID"),
+        (b"\x00\x00 \n", TEXT_MIME, "text", "EXTRACTION_EMPTY"),  # NULs are cleaned away
+        (b"   \n\n\t\n", TEXT_MIME, "text", "EXTRACTION_EMPTY"),
+        (b"PK\x03\x04 not a zip", "application/zip", "zip", "UNSUPPORTED_FILE_TYPE"),
+    ],
+)
+async def test_unusable_files_fail_at_once_with_their_code(
+    session_factory: Factory,
+    storage: LocalStorage,
+    world: dict[str, Any],
+    test_settings: Settings,
+    content: bytes,
+    mime: str,
+    kind: str,
+    code: str,
+) -> None:
+    document, job_id = await add(session_factory, storage, world, content, mime, kind)
+
+    result = await ingest(session_factory, storage, job_id, test_settings)
+
+    assert (result.outcome, result.error_code) == (Outcome.FAILED, code)
+    fresh, job, chunks = await state(session_factory, document, job_id)
+    assert (fresh.status, fresh.error_code, job.attempts) == (DocumentStatus.FAILED, code, 1)
+    assert chunks == []
+
+
+async def test_a_missing_file_fails_permanently(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    document, job_id = await add(session_factory, storage, world, b"here today\n")
+    storage.path_for(document.storage_key).unlink()
+
+    result = await ingest(session_factory, storage, job_id, test_settings)
+
+    assert (result.outcome, result.error_code) == (Outcome.FAILED, FILE_MISSING)
+
+
+@pytest.mark.parametrize("replacement", [b"different words\n", b"x" * (26 * 1024 * 1024)])
+async def test_a_file_changed_after_upload_is_refused(
+    session_factory: Factory,
+    storage: LocalStorage,
+    world: dict[str, Any],
+    test_settings: Settings,
+    replacement: bytes,
+) -> None:
+    document, job_id = await add(session_factory, storage, world, b"original words\n")
+    storage.path_for(document.storage_key).write_bytes(replacement)
+
+    result = await ingest(session_factory, storage, job_id, test_settings)
+
+    assert (result.outcome, result.error_code) == (Outcome.FAILED, FILE_CHANGED)
+    _, _, chunks = await state(session_factory, document, job_id)
+    assert chunks == []
+
+
+MIB = 1024 * 1024
+
+
+class EndlessStorage(LocalStorage):
+    """A stored object that never ends (e.g. a misbehaving backend). Gives up after 64 MiB
+    so that a reader that does not stop fails the test quickly instead of filling a disk."""
+
+    served = 0
+
+    async def iter_chunks(self, key: str, *, chunk_size: int = MIB) -> AsyncGenerator[bytes]:
+        while self.served < 64:
+            self.served += 1
+            await asyncio.sleep(0)
+            yield b"x" * MIB
+
+
+async def test_reading_stops_at_the_upload_limit(
+    session_factory: Factory, tmp_path: Path, world: dict[str, Any], test_settings: Settings
+) -> None:
+    storage = EndlessStorage(tmp_path / "storage")
+    _, job_id = await add(session_factory, storage, world, b"short.")
+
+    result = await asyncio.wait_for(ingest(session_factory, storage, job_id, test_settings), 60)
+
+    assert (result.outcome, result.error_code) == (Outcome.FAILED, FILE_CHANGED)
+    limit_mib = test_settings.storage.max_upload_bytes // MIB
+    assert storage.served <= limit_mib + 1  # stopped at the limit, did not read on
+
+
+# --- transient failures ---------------------------------------------------------------------
+
+
+class UnavailableStorage(LocalStorage):
+    async def iter_chunks(self, key: str, *, chunk_size: int = 1024) -> AsyncGenerator[bytes]:
+        if key:  # always: the storage is down
+            raise StorageUnavailableError()
+        yield b""
+
+
+async def test_unavailable_storage_is_retried(
+    session_factory: Factory, tmp_path: Path, world: dict[str, Any], test_settings: Settings
+) -> None:
+    storage = UnavailableStorage(tmp_path / "storage")
+    document, job_id = await add(session_factory, storage, world, b"retry me\n")
+
+    result = await ingest(session_factory, storage, job_id, test_settings)
+
+    assert (result.outcome, result.error_code) == (Outcome.RETRY, "STORAGE_UNAVAILABLE")
+    fresh, job, _ = await state(session_factory, document, job_id)
+    assert (fresh.status, job.status) == (DocumentStatus.PROCESSING, JobStatus.RETRYING)
+
+
+# --- fencing --------------------------------------------------------------------------------
+
+
+async def test_a_document_deleted_during_processing_gets_no_chunks(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    """The delete request cancels the job while the worker is busy; the worker's final write
+    is refused and nothing is stored."""
+    document, job_id = await add(session_factory, storage, world, b"Short lived text.\n")
+    real_ingest = _ingest
+
+    async def delete_midway(run: JobRun) -> Any:
+        original = run.heartbeat
+
+        async def heartbeat(stage: Any = None) -> None:
+            await original(stage)
+            if str(stage) == "CHUNKING":  # after extraction, before the store
+                async with session_factory() as session:
+                    await DocumentService(session, storage).delete(world["ctx"], document.id)
+
+        run.heartbeat = heartbeat  # type: ignore[method-assign]
+        return await real_ingest(run)
+
+    result = await run_job(
+        job_id,
+        delete_midway,
+        factory=session_factory,
+        settings=test_settings.worker,
+        storage=storage,
+        config=test_settings,
+    )
+
+    assert result.outcome is Outcome.LOST
+    fresh, job, chunks = await state(session_factory, document, job_id)
+    assert (fresh.status, job.status, chunks) == (DocumentStatus.DELETING, JobStatus.CANCELLED, [])
+
+
+async def test_the_held_transaction_locks_the_job_until_it_commits(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    """While the chunks are being stored, a cancel (document delete) must wait: otherwise it
+    could slip in between the fence check and the commit."""
+    _, job_id = await add(session_factory, storage, world, b"locked\n")
+    seen: list[str] = []
+
+    async def work(run: JobRun) -> None:
+        async with run.held_transaction() as _session, session_factory() as other:
+            await other.execute(text("SET LOCAL lock_timeout = '200ms'"))
+            try:
+                await JobRepository(other).cancel_active(job_id)
+            except DBAPIError:
+                seen.append("blocked")
+            await other.rollback()
+        async with session_factory() as other:
+            cancelled = await JobRepository(other).cancel_active(job_id)
+            await other.commit()
+            seen.append("cancelled" if cancelled else "not cancelled")
+
+    await run_job(job_id, work, factory=session_factory, settings=test_settings.worker)
+
+    assert seen == ["blocked", "cancelled"]
+
+
+async def test_the_held_transaction_writes_nothing_for_a_lost_job(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    document, job_id = await add(session_factory, storage, world, b"lost\n")
+
+    async def work(run: JobRun) -> None:
+        async with session_factory() as session:
+            await JobRepository(session).cancel_active(job_id)
+            await session.commit()
+        with pytest.raises(JobLostError):
+            async with run.held_transaction() as session:
+                await session.execute(
+                    update(Document).where(Document.id == document.id).values(chunk_count=99)
+                )
+        raise JobLostError(str(job_id))
+
+    result = await run_job(job_id, work, factory=session_factory, settings=test_settings.worker)
+
+    assert result.outcome is Outcome.LOST
+    fresh, _, _ = await state(session_factory, document, job_id)
+    assert fresh.chunk_count == 0
+
+
+async def test_concurrent_runs_of_one_job_store_one_set_of_chunks(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    content = (" ".join(f"Clause {i} applies." for i in range(150))).encode()
+    document, job_id = await add(session_factory, storage, world, content)
+
+    results = await asyncio.gather(
+        *(ingest(session_factory, storage, job_id, test_settings) for _ in range(3))
+    )
+
+    assert sorted(r.outcome.value for r in results).count("SUCCEEDED") == 1
+    fresh, _, chunks = await state(session_factory, document, job_id)
+    assert fresh.chunk_count == len(chunks) > 0
