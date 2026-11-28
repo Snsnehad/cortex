@@ -24,6 +24,7 @@ Attempts are counted by the job row, not by Celery's retry counter: PostgreSQL s
 source of truth, and a redelivered message cannot add attempts.
 """
 
+import asyncio
 import random
 import uuid
 from collections.abc import AsyncIterator, Awaitable, Callable
@@ -42,7 +43,7 @@ from app.models import JobStage, JobStatus
 from app.repositories.jobs import JobRepository
 from app.services.jobs import Claim, JobService
 from app.storage import StorageBackend
-from app.workers.runtime import WorkerContext, run_async
+from app.workers.runtime import SOFT_TIME_LIMIT_CANCEL, WorkerContext, run_async
 
 logger = get_logger("cortex.worker")
 
@@ -218,6 +219,15 @@ async def run_job(
     except TransientError as exc:
         return await fail(exc.code, exc.message, retryable=True)
     except SoftTimeLimitExceeded:
+        return await fail(
+            TIME_LIMIT_EXCEEDED, "Processing took too long and was stopped.", retryable=True
+        )
+    except asyncio.CancelledError as exc:
+        # The soft time limit struck while the work was waiting (see runtime.run_async).
+        task = asyncio.current_task()
+        if exc.args != (SOFT_TIME_LIMIT_CANCEL,) or task is None:
+            raise
+        task.uncancel()
         return await fail(
             TIME_LIMIT_EXCEEDED, "Processing took too long and was stopped.", retryable=True
         )

@@ -166,6 +166,20 @@ class RAGSettings(BaseModel):
         return self
 
 
+class IngestionSettings(BaseModel):
+    """Limits on turning one document into text (TASK-06.07). A document over a limit
+    fails at once with a clear code; checked while extracting, so memory and time stay
+    bounded however large or slow the file is."""
+
+    # PDF pages; checked before any page is extracted.
+    max_pages: int = Field(default=2000, ge=1)
+    # Extracted characters (about 2,500 dense pages); counted as text is produced.
+    max_characters: int = Field(default=5_000_000, ge=1000)
+    # Wall-clock time for extracting and cleaning. Must stay below the job lease (the lease
+    # is renewed between stages, not during one) and the Celery soft time limit.
+    max_extraction_seconds: int = Field(default=240, ge=5)
+
+
 class WorkerSettings(BaseModel):
     # Celery broker: Redis database 1, so queue keys never mix with rate-limit keys (db 0).
     broker_url: SecretStr = SecretStr("redis://127.0.0.1:16379/1")  # Cortex compose host port
@@ -252,6 +266,7 @@ class Settings(BaseSettings):
     rag: RAGSettings = Field(default_factory=RAGSettings)
     rate_limit: RateLimitSettings = Field(default_factory=RateLimitSettings)
     worker: WorkerSettings = Field(default_factory=WorkerSettings)
+    ingestion: IngestionSettings = Field(default_factory=IngestionSettings)
 
     @model_validator(mode="before")
     @classmethod
@@ -267,6 +282,19 @@ class Settings(BaseSettings):
         if unknown:
             raise ValueError(f"unknown environment variables: {', '.join(unknown)}")
         return data
+
+    @model_validator(mode="after")
+    def _check_extraction_fits_the_worker_limits(self) -> Self:
+        seconds = self.ingestion.max_extraction_seconds
+        if seconds >= self.worker.job_lease_seconds:
+            raise ValueError(
+                "ingestion.max_extraction_seconds must be below worker.job_lease_seconds"
+            )
+        if seconds >= self.worker.task_soft_time_limit_seconds:
+            raise ValueError(
+                "ingestion.max_extraction_seconds must be below worker.task_soft_time_limit_seconds"
+            )
+        return self
 
     @model_validator(mode="after")
     def _enforce_deployed_environment_rules(self) -> Self:

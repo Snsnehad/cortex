@@ -622,7 +622,7 @@ async def _ingest(run: JobRun) -> dict[str, Any] | None:   # returns metrics for
 |---|---|---|
 | `TransientError(code, message)` | worth retrying (timeouts, 5xx, rate limits) | `RETRYING`, re-enqueued after `uniform(0, min(max, base·2^(attempt−1)))` s; `FAILED` on the last attempt |
 | `PermanentError(code, message)` | retrying cannot help (encrypted, corrupt, unsupported) | `FAILED` now; the message is shown to users: no document text |
-| `SoftTimeLimitExceeded` | ran too long | retried as `TIME_LIMIT_EXCEEDED` |
+| `SoftTimeLimitExceeded` (or `run_async`'s `SOFT_TIME_LIMIT_CANCEL` cancellation when the limit struck while waiting) | ran too long | retried as `TIME_LIMIT_EXCEEDED` |
 | anything else | a bug or unforeseen failure | retried as `INTERNAL_ERROR`; traceback logged once; its text is **never** stored |
 
 - `run.heartbeat()` raising `JobLostError` means the job is someone else's now: let it propagate; nothing is written and it is logged as a warning, not an error.
@@ -719,3 +719,13 @@ Tests build their PDFs with pypdf (`tests/unit/test_pdf_parser.py: make_pdf`); g
 6. `run_job` marks the job SUCCEEDED (metrics: counts and durations, never text) and the document READY.
 
 Use `run.held_transaction()` for any final write of a job's work.
+
+### Extraction limits (TASK-06.07)
+
+Settings `ingestion.max_pages` (2000), `ingestion.max_characters` (5,000,000), `ingestion.max_extraction_seconds` (240; must be below `worker.job_lease_seconds` and `worker.task_soft_time_limit_seconds`). `pipeline.extract` builds an `ExtractionBudget` and hands it to the parser:
+
+- `budget.pages(n)`: call once the page count is known, **before** extracting pages → `TOO_MANY_PAGES`.
+- `budget.text(n)`: call for every piece of text produced (it also checks the time) → `TEXT_TOO_LONG`.
+- `budget.tick()`: call between units of work that may produce no text (e.g. a PDF page that fails) → `EXTRACTION_TIMEOUT`.
+
+All three are permanent failures. A new parser must take `budget: ExtractionBudget | None = None` in its constructor and call these; tests use a fake clock (`ExtractionBudget(limits, clock=...)`).

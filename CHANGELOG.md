@@ -5,12 +5,14 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Fixed
+- 2026-11-28 — A worker that hit its soft time limit while waiting (for the database, storage or text extraction) now stops that job cleanly and records `TIME_LIMIT_EXCEEDED`; before, the half-finished job could resume inside the next task [TASK-06.07].
 - 2026-11-28 — The containerised API now gets the broker address on the compose network (it would have tried to enqueue jobs to itself) [TASK-05.06].
 - 2026-11-27 — The local-storage symlink-escape test had silently become a skip on Linux CI after storage folders became lazy; it runs again, and may now skip only on Windows [TASK-04.05 follow-up].
 - 2026-11-27 — Local storage no longer creates folders when the app starts (it would fail on a read-only container filesystem); folders are created on the first upload [TASK-04.05].
 - 2026-11-27 — Local storage: temporary files now live in `<root>/.tmp/`, so real document paths stay under Windows' 260-character limit [TASK-04.04].
 
 ### Added
+- 2026-11-28 — Processing limits: documents with too many pages, too much text, or that take too long to read fail at once with `TOO_MANY_PAGES`, `TEXT_TOO_LONG` or `EXTRACTION_TIMEOUT` and a message asking to split them; limits are configurable (`CORTEX_INGESTION__*`) [TASK-06.07].
 - 2026-11-28 — Documents are now processed: an upload is read, checked against the file that was uploaded, turned into text, cleaned and cut into chunks stored with their pages and section paths; unusable files fail at once with a clear code, temporary storage problems are retried, and re-processing replaces chunks instead of duplicating them. Documents are not searchable yet (embedding is Phase 7) [TASK-06.06].
 - 2026-11-28 — Chunking: cleaned documents are cut into chunks that never cross a section, prefer paragraph and sentence ends, keep code blocks whole when they fit, overlap by whole sentences, and never exceed what the embedding model can read (token counts are estimated on the high side until the model's own tokenizer arrives); chunk ids are deterministic, so re-processing overwrites instead of duplicating [TASK-06.05].
 - 2026-11-28 — Text cleaning before chunking: invisible characters removed, compatibility forms normalised (ligatures, full-width letters), words broken across lines rejoined, whitespace tidied, repeated PDF page headers and footers removed, code blocks untouched; every cleaned position can be traced back to the original text for citations [TASK-06.04].

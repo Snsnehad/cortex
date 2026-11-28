@@ -22,7 +22,7 @@ from app.core.logging import get_logger
 from app.models import Document, JobStage, JobStatus, JobType, KnowledgeBase
 from app.rag.chunking.tokens import ApproximateTokenCounter
 from app.rag.ingestion import pipeline
-from app.rag.ingestion.parsed import ExtractionError
+from app.rag.ingestion.parsed import ExtractionError, ExtractionLimits
 from app.rag.ingestion.pipeline import ChunkingOptions
 from app.repositories.chunks import ChunkRepository
 from app.repositories.jobs import JobRepository
@@ -150,6 +150,15 @@ async def _download(run: JobRun, source: _Source) -> IO[bytes]:
     return buffer
 
 
+def _limits(run: JobRun) -> ExtractionLimits:
+    ingestion = run.config.ingestion
+    return ExtractionLimits(
+        max_pages=ingestion.max_pages,
+        max_characters=ingestion.max_characters,
+        max_seconds=ingestion.max_extraction_seconds,
+    )
+
+
 def _millis(started: float) -> int:
     return round((time.perf_counter() - started) * 1000)
 
@@ -165,7 +174,7 @@ async def _ingest(run: JobRun) -> dict[str, Any] | None:
     started = time.perf_counter()
     file = await _download(run, source)
     try:
-        extracted = await to_thread.run_sync(pipeline.extract, file, source.mime_type)
+        extracted = await to_thread.run_sync(pipeline.extract, file, source.mime_type, _limits(run))
     except ExtractionError as exc:
         raise PermanentError(exc.code, exc.message) from exc
     finally:

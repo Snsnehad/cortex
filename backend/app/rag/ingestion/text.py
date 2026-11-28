@@ -24,7 +24,7 @@ import re
 from collections.abc import Iterator
 from typing import IO
 
-from app.rag.ingestion.parsed import ExtractionError, ParsedDocument, TextBlock
+from app.rag.ingestion.parsed import ExtractionBudget, ExtractionError, ParsedDocument, TextBlock
 from app.uploads.detect import text_encoding
 
 TEXT_INVALID = "TEXT_INVALID"
@@ -35,7 +35,7 @@ _SETEXT = re.compile(r"^ {0,3}(=+|-+)[ \t]*$")
 _FENCE = re.compile(r"^ {0,3}(`{3,}|~{3,})")
 
 
-def _lines(file: IO[bytes]) -> Iterator[str]:
+def _lines(file: IO[bytes], budget: ExtractionBudget) -> Iterator[str]:
     """Decoded lines without their line endings (\\n, \\r\\n and \\r all accepted)."""
     file.seek(0)
     encoding = text_encoding(file.read(2))
@@ -43,6 +43,7 @@ def _lines(file: IO[bytes]) -> Iterator[str]:
     reader = io.TextIOWrapper(file, encoding=encoding, errors="strict", newline=None)
     try:
         for line in reader:
+            budget.text(len(line))
             yield line.rstrip("\n")
     except UnicodeDecodeError as exc:
         raise ExtractionError(TEXT_INVALID, "The text file is not valid UTF-8 or UTF-16.") from exc
@@ -64,8 +65,11 @@ def _closes(fence: str, line: str) -> bool:
 
 
 class PlainTextParser:
+    def __init__(self, budget: ExtractionBudget | None = None) -> None:
+        self._budget = budget or ExtractionBudget()
+
     def parse(self, file: IO[bytes]) -> ParsedDocument:
-        text = "\n".join(_lines(file)).strip("\n")
+        text = "\n".join(_lines(file, self._budget)).strip("\n")
         if not text.strip():
             raise ExtractionError(EXTRACTION_EMPTY, "This text file is empty.")
         return ParsedDocument(blocks=[TextBlock(text=text)], stats={"lines": text.count("\n") + 1})
@@ -100,12 +104,15 @@ class _Sections:
 
 
 class MarkdownParser:
+    def __init__(self, budget: ExtractionBudget | None = None) -> None:
+        self._budget = budget or ExtractionBudget()
+
     def parse(self, file: IO[bytes]) -> ParsedDocument:
         sections = _Sections()
         fence: str | None = None  # the opening fence while inside a code block
         code_blocks = 0
         pending: str | None = None  # previous line, held back: it may be a setext heading
-        for line in _lines(file):
+        for line in _lines(file, self._budget):
             if fence is not None:
                 sections.line(line)
                 if _closes(fence, line):

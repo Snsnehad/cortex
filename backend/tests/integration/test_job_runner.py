@@ -1,5 +1,6 @@
 """run_job: claim → work → succeed / retry / fail, against the real database (TASK-05.03)."""
 
+import asyncio
 import random
 from typing import Any
 
@@ -20,6 +21,7 @@ from app.workers.base import (
     TransientError,
     run_job,
 )
+from app.workers.runtime import SOFT_TIME_LIMIT_CANCEL
 from tests.integration.api_helpers import team
 from tests.integration.db_helpers import add_all_and_commit
 from tests.integration.factories import create_document, create_kb
@@ -144,6 +146,47 @@ async def test_time_limit_is_retried(session_factory: Factory) -> None:
     result = await run(session_factory, job, raising(SoftTimeLimitExceeded()))
 
     assert (result.outcome, result.error_code) == (Outcome.RETRY, TIME_LIMIT_EXCEEDED)
+
+
+async def test_a_soft_time_limit_cancellation_is_recorded_as_a_time_limit(
+    session_factory: Factory,
+) -> None:
+    """run_async cancels work stranded by the soft time limit with SOFT_TIME_LIMIT_CANCEL;
+    run_job must record that like the limit itself, and keep its own task usable."""
+    job = await new_job(session_factory)
+
+    async def work(run: JobRun) -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        task.cancel(SOFT_TIME_LIMIT_CANCEL)
+        await asyncio.sleep(0)
+
+    result = await run(session_factory, job, work)
+
+    assert (result.outcome, result.error_code) == (Outcome.RETRY, TIME_LIMIT_EXCEEDED)
+    assert (await load(session_factory, job))[0].status is JobStatus.RETRYING
+    # The cancellation was handled, not left pending: a later asyncio.timeout or TaskGroup
+    # in this task would otherwise misbehave.
+    task = asyncio.current_task()
+    assert task is not None
+    assert task.cancelling() == 0
+
+
+async def test_any_other_cancellation_is_not_swallowed(session_factory: Factory) -> None:
+    job = await new_job(session_factory)
+
+    async def work(run: JobRun) -> None:
+        task = asyncio.current_task()
+        assert task is not None
+        task.cancel("shutting down")
+        await asyncio.sleep(0)
+
+    async def guarded() -> Any:
+        return await run(session_factory, job, work)
+
+    task = asyncio.ensure_future(guarded())
+    with pytest.raises(asyncio.CancelledError):
+        await task
 
 
 async def test_unexpected_errors_are_retried_logged_once_and_never_stored(

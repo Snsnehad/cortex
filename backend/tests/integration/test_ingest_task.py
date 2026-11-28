@@ -359,6 +359,39 @@ async def test_reading_stops_at_the_upload_limit(
     assert storage.served <= limit_mib + 1  # stopped at the limit, did not read on
 
 
+@pytest.mark.parametrize(
+    ("limits", "pages", "code"),
+    [
+        ({"max_pages": 2}, 3, "TOO_MANY_PAGES"),
+        ({"max_characters": 1000}, 3, "TEXT_TOO_LONG"),
+        # A deadline already past (model_copy skips validation): proves the setting is used
+        # without a slow test or the coarse Windows clock.
+        ({"max_extraction_seconds": -1}, 1, "EXTRACTION_TIMEOUT"),
+    ],
+)
+async def test_the_configured_limits_apply(
+    session_factory: Factory,
+    storage: LocalStorage,
+    world: dict[str, Any],
+    test_settings: Settings,
+    limits: dict[str, int],
+    pages: int,
+    code: str,
+) -> None:
+    limited = test_settings.model_copy(
+        update={"ingestion": test_settings.ingestion.model_copy(update=limits)}
+    )
+    pdf = make_pdf([page_lines(n + 1) for n in range(pages)])
+    document, job_id = await add(session_factory, storage, world, pdf, PDF_MIME, "pdf")
+
+    result = await ingest(session_factory, storage, job_id, limited)
+
+    assert (result.outcome, result.error_code) == (Outcome.FAILED, code)
+    fresh, job, chunks = await state(session_factory, document, job_id)
+    assert (fresh.status, job.attempts, chunks) == (DocumentStatus.FAILED, 1, [])
+    assert "Split it into smaller documents" in (fresh.error_message or "")
+
+
 # --- transient failures ---------------------------------------------------------------------
 
 

@@ -13,6 +13,8 @@ Failures that retrying cannot fix raise ``ExtractionError(code, message)``; the 
 contain document text.
 """
 
+import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import IO, Protocol
 
@@ -43,6 +45,66 @@ class ParsedDocument:
     @property
     def text_length(self) -> int:
         return sum(len(block.text) for block in self.blocks)
+
+
+TOO_MANY_PAGES = "TOO_MANY_PAGES"
+TEXT_TOO_LONG = "TEXT_TOO_LONG"
+EXTRACTION_TIMEOUT = "EXTRACTION_TIMEOUT"
+
+
+@dataclass(frozen=True, slots=True)
+class ExtractionLimits:
+    max_pages: int | None = None
+    max_characters: int | None = None
+    max_seconds: float | None = None
+
+
+class ExtractionBudget:
+    """Limits checked *while* a document is extracted (TASK-06.07), so an oversized or
+    pathological file is stopped early instead of using all memory or time.
+
+    Parsers call ``pages(n)`` once they know the page count (before extracting any),
+    ``text(n)`` for every piece of text they produce, and ``tick()`` between units of work
+    (pages, paragraphs, lines). One budget serves one document: the clock starts when the
+    budget is created, and the character count covers all stages that call ``text``."""
+
+    def __init__(
+        self, limits: ExtractionLimits | None = None, *, clock: Callable[[], float] | None = None
+    ) -> None:
+        self.limits = limits or ExtractionLimits()
+        self._clock = clock or time.monotonic
+        self._deadline = (
+            self._clock() + self.limits.max_seconds if self.limits.max_seconds is not None else None
+        )
+        self.characters = 0
+
+    def pages(self, count: int) -> None:
+        limit = self.limits.max_pages
+        if limit is not None and count > limit:
+            raise ExtractionError(
+                TOO_MANY_PAGES,
+                f"This document has {count} pages; at most {limit} can be processed. "
+                "Split it into smaller documents.",
+            )
+
+    def text(self, characters: int) -> None:
+        self.characters += characters
+        limit = self.limits.max_characters
+        if limit is not None and self.characters > limit:
+            raise ExtractionError(
+                TEXT_TOO_LONG,
+                f"This document contains more than {limit} characters of text. "
+                "Split it into smaller documents.",
+            )
+        self.tick()
+
+    def tick(self) -> None:
+        if self._deadline is not None and self._clock() > self._deadline:
+            raise ExtractionError(
+                EXTRACTION_TIMEOUT,
+                f"Reading this document took longer than {self.limits.max_seconds:g} seconds. "
+                "Split it into smaller documents or simplify it.",
+            )
 
 
 class Parser(Protocol):

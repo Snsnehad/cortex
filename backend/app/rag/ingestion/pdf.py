@@ -24,7 +24,7 @@ from pypdf import PageObject, PdfReader
 from pypdf.errors import DependencyError, FileNotDecryptedError, PdfReadError, PyPdfError
 
 from app.core.logging import get_logger
-from app.rag.ingestion.parsed import ExtractionError, ParsedDocument, TextBlock
+from app.rag.ingestion.parsed import ExtractionBudget, ExtractionError, ParsedDocument, TextBlock
 
 logger = get_logger("cortex.ingestion")
 
@@ -49,6 +49,9 @@ def _has_images(page: PageObject) -> bool:
 
 
 class PdfParser:
+    def __init__(self, budget: ExtractionBudget | None = None) -> None:
+        self._budget = budget or ExtractionBudget()
+
     def parse(self, file: IO[bytes]) -> ParsedDocument:
         # No seek needed: pypdf positions the stream itself (it reads the trailer at the end).
         try:
@@ -62,16 +65,19 @@ class PdfParser:
             raise ExtractionError(
                 PDF_INVALID, "The PDF file is damaged or not a valid PDF."
             ) from exc
+        self._budget.pages(len(pages))  # before extracting any page
 
         blocks: list[TextBlock] = []
         failed = empty = with_images = 0
         for number, page in enumerate(pages, start=1):
+            self._budget.tick()
             try:
                 text = page.extract_text() or ""
             except (PyPdfError, ValueError, KeyError, TypeError, AttributeError):
                 failed += 1
                 logger.warning("pdf.page_failed", page=number)  # page number only, no text
                 continue
+            self._budget.text(len(text))
             if text.strip():
                 blocks.append(TextBlock(text=text, page=number))
             else:

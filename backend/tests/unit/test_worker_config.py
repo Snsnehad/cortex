@@ -1,19 +1,27 @@
 """Celery configuration and the per-process worker runtime (TASK-05.01). No broker needed."""
 
+import asyncio
+import selectors
 from collections.abc import Iterator
+from typing import Any
 
 import pytest
+from celery.exceptions import SoftTimeLimitExceeded
 from pydantic import SecretStr, ValidationError
 
 from app.config import Settings
-from app.config.settings import WorkerSettings
+from app.config.settings import IngestionSettings, WorkerSettings
 from app.workers import runtime
 from app.workers.celery_app import create_celery
 from app.workers.tasks import PING_TASK
 
 
 def settings(**worker: object) -> Settings:
-    return Settings(_env_file=None, worker=WorkerSettings(**worker))  # type: ignore[arg-type]
+    return Settings(
+        _env_file=None,
+        worker=WorkerSettings(**worker),  # type: ignore[arg-type]
+        ingestion=IngestionSettings(max_extraction_seconds=30),
+    )
 
 
 def test_reliability_settings() -> None:
@@ -69,6 +77,32 @@ def test_limits_and_broker_come_from_settings() -> None:
 def test_inconsistent_limits_are_rejected(limits: dict[str, int], message: str) -> None:
     with pytest.raises(ValidationError, match=message):
         WorkerSettings(**limits)  # type: ignore[arg-type]
+
+
+@pytest.mark.parametrize(
+    ("worker", "message"),
+    [
+        ({"job_lease_seconds": 240}, "job_lease_seconds"),
+        (
+            {"task_soft_time_limit_seconds": 240, "task_time_limit_seconds": 300},
+            "task_soft_time_limit_seconds",
+        ),
+    ],
+)
+def test_extraction_must_end_before_the_lease_and_the_soft_limit(
+    worker: dict[str, int], message: str
+) -> None:
+    with pytest.raises(ValidationError, match=message):
+        Settings(
+            _env_file=None,
+            worker=WorkerSettings(**worker),  # type: ignore[arg-type]
+            ingestion=IngestionSettings(max_extraction_seconds=240),
+        )
+    Settings(  # one second less fits
+        _env_file=None,
+        worker=WorkerSettings(**worker),  # type: ignore[arg-type]
+        ingestion=IngestionSettings(max_extraction_seconds=239),
+    )
 
 
 def test_the_broker_url_is_a_secret() -> None:
@@ -147,3 +181,71 @@ def test_the_reconciler_is_scheduled_and_its_ticks_expire() -> None:
 def test_retrying_jobs_are_not_considered_lost_before_the_longest_backoff() -> None:
     with pytest.raises(ValidationError, match="stale_retrying_after_seconds"):
         WorkerSettings(retry_backoff_max_seconds=900, stale_retrying_after_seconds=900)
+
+
+# --- the soft time limit while the loop is waiting (TASK-06.07) --------------------------
+
+
+class SignalledSelector(selectors.DefaultSelector):
+    """Raises SoftTimeLimitExceeded from the next select(), as Celery's signal handler does
+    when the soft limit strikes while the event loop waits for I/O or a worker thread."""
+
+    armed = False
+
+    def select(self, timeout: float | None = None) -> Any:
+        if self.armed:
+            self.armed = False
+            raise SoftTimeLimitExceeded()
+        return super().select(timeout)
+
+
+@pytest.fixture
+def signalled(monkeypatch: pytest.MonkeyPatch) -> Iterator[SignalledSelector]:
+    selector = SignalledSelector()
+    monkeypatch.setattr(
+        runtime, "_loop_factory", lambda: lambda: asyncio.SelectorEventLoop(selector)
+    )
+    runtime.configure(Settings(_env_file=None))
+    _created.append(runtime.get_context())
+    yield selector
+    for context in list(_created):
+        context.runner.close()
+    _created.clear()
+    runtime._context = None
+
+
+def test_work_stranded_by_the_soft_limit_is_cancelled_with_its_reason(
+    signalled: SignalledSelector,
+) -> None:
+    async def work(context: runtime.WorkerContext) -> tuple[str, Any]:
+        signalled.armed = True
+        try:
+            await asyncio.sleep(0.05)  # the loop waits in select(): the "signal" strikes
+        except asyncio.CancelledError as exc:
+            return ("cancelled", exc.args)
+        return ("finished", ())
+
+    assert runtime.run_async(work) == ("cancelled", (runtime.SOFT_TIME_LIMIT_CANCEL,))
+
+
+def test_the_stranded_work_does_not_resume_in_the_next_task(
+    signalled: SignalledSelector,
+) -> None:
+    resumed: list[str] = []
+
+    async def first(context: runtime.WorkerContext) -> None:
+        signalled.armed = True
+        try:
+            await asyncio.sleep(0.05)
+        except asyncio.CancelledError:
+            raise
+        resumed.append("first")  # must never run
+
+    async def second(context: runtime.WorkerContext) -> str:
+        await asyncio.sleep(0.1)
+        return "second"
+
+    with pytest.raises(asyncio.CancelledError):
+        runtime.run_async(first)
+    assert runtime.run_async(second) == "second"
+    assert resumed == []

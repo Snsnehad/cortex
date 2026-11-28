@@ -33,7 +33,7 @@ from typing import IO, Literal
 from xml.etree.ElementTree import Element, ParseError, XMLPullParser
 
 from app.rag.ingestion.archive import LimitedReader, open_entry
-from app.rag.ingestion.parsed import ExtractionError, ParsedDocument, TextBlock
+from app.rag.ingestion.parsed import ExtractionBudget, ExtractionError, ParsedDocument, TextBlock
 
 DOCX_INVALID = "DOCX_INVALID"
 EXTRACTION_EMPTY = "EXTRACTION_EMPTY"
@@ -171,6 +171,9 @@ class _Sections:
 
 
 class DocxParser:
+    def __init__(self, budget: ExtractionBudget | None = None) -> None:
+        self._budget = budget or ExtractionBudget()
+
     def parse(self, file: IO[bytes]) -> ParsedDocument:
         file.seek(0)
         try:
@@ -184,8 +187,7 @@ class DocxParser:
                 DOCX_INVALID, "The Word document is damaged or not a valid .docx file."
             ) from exc
 
-    @staticmethod
-    def _parse_body(archive: zipfile.ZipFile, styles: dict[str, int]) -> ParsedDocument:
+    def _parse_body(self, archive: zipfile.ZipFile, styles: dict[str, int]) -> ParsedDocument:
         sections = _Sections()
         stack: list[str] = []  # local names of the open elements
         body: Element | None = None
@@ -204,6 +206,7 @@ class DocxParser:
                 outermost_table = name == "tbl" and "tbl" not in stack and "p" not in stack
                 if outermost_paragraph:
                     text = _text(element)
+                    self._budget.text(len(text))
                     level = _heading_level(element, styles)
                     if level is not None and text.strip():
                         sections.heading(level, text.strip())
@@ -211,7 +214,9 @@ class DocxParser:
                     else:
                         sections.add(text)
                 elif outermost_table:
-                    sections.add(_table_text(element))
+                    table = _table_text(element)
+                    self._budget.text(len(table))
+                    sections.add(table)
                     tables += 1
                 else:
                     continue
