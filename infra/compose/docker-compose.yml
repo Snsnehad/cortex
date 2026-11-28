@@ -19,8 +19,8 @@
 # Background worker and scheduler (TASK-05.06) are opt-in too, via the "workers" profile:
 #   scripts\dev.cmd workers up      (or: docker compose ... --profile workers up -d worker beat)
 # They are kept small on purpose (memory limits below): one worker process, recycled every
-# 50 tasks so its memory cannot creep up. Raise worker.mem_limit when the embedding model
-# arrives (Phase 7).
+# 50 tasks so its memory cannot creep up. The worker holds the embedding model (~340 MB), hence
+# its larger limit (measured, TASK-07.05).
 
 name: cortex
 
@@ -39,7 +39,7 @@ x-backend: &backend
       condition: service_healthy
     qdrant:
       condition: service_healthy
-  environment:
+  environment: &backend-environment
     CORTEX_ENVIRONMENT: development
     CORTEX_DATABASE__HOST: postgres
     CORTEX_DATABASE__PORT: "5432"
@@ -162,7 +162,20 @@ services:
       - --loglevel=INFO
       - --concurrency=1
       - --max-tasks-per-child=50
-    mem_limit: 512m
+    # The embedding models (bge-small 67 MB, BM25 < 1 MB) are downloaded once into their own
+    # volume: the root filesystem is read-only and /tmp is memory (TASK-07.05).
+    environment:
+      <<: *backend-environment
+      CORTEX_EMBEDDINGS__CACHE_DIR: /data/models
+      HF_HOME: /data/models/huggingface
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    volumes:
+      - storage_data:/data/storage
+      - model_cache:/data/models
+    # Measured with bge-small loaded (TASK-07.05): ~49 MB Celery main process + up to ~432 MB
+    # for the task process while embedding (local_batch_size 4); the rest is headroom for
+    # large documents. 512m was too small: the task process was killed (signal 9).
+    mem_limit: 768m
     # Warm shutdown: the running task may finish. Anything still unfinished after this is
     # requeued (acks_late + reject_on_worker_lost), never lost.
     stop_grace_period: 60s
@@ -194,3 +207,4 @@ volumes:
   redis_data:
   qdrant_data:
   storage_data:
+  model_cache:

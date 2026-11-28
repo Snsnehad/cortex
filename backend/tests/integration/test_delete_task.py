@@ -9,10 +9,13 @@ import contextlib
 import hashlib
 import io
 import uuid
+from collections.abc import Iterator
+from dataclasses import replace
 from pathlib import Path
 from types import SimpleNamespace
 from typing import Any, cast
 
+import httpx
 import pytest
 from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
@@ -28,6 +31,9 @@ from app.models import (
     OrgRole,
     ProcessingJob,
 )
+from app.rag.embeddings import FakeEmbedder
+from app.rag.index.services import IndexingServices
+from app.rag.index.vector_index import IndexedChunk, TenantScope, VectorIndex
 from app.repositories.jobs import JobRepository
 from app.services.documents import DocumentNotFoundError, DocumentService
 from app.services.jobs import JobService
@@ -84,9 +90,24 @@ async def request_delete(
     return deleted.job.id
 
 
+CURRENT: dict[str, IndexingServices] = {}
+
+
+@pytest.fixture(autouse=True)
+def _use_indexing(indexing: IndexingServices) -> Iterator[None]:
+    CURRENT["indexing"] = indexing
+    yield
+    CURRENT.clear()
+
+
 async def run_delete(factory: Factory, storage: Any, job_id: uuid.UUID, settings: Settings) -> Any:
     return await run_job(
-        job_id, _delete_document, factory=factory, settings=settings.worker, storage=storage
+        job_id,
+        _delete_document,
+        factory=factory,
+        settings=settings.worker,
+        storage=storage,
+        indexing=CURRENT["indexing"],
     )
 
 
@@ -122,6 +143,104 @@ async def test_running_it_again_finds_nothing_to_do(
     again = await run_delete(session_factory, storage, job_id, test_settings)
 
     assert again.outcome is Outcome.SKIPPED
+
+
+# --- vectors (TASK-07.05) ------------------------------------------------------------------
+
+
+async def index_document(factory: Factory, document: Document, chunks: int) -> None:
+    """Give the document points in the active profile's collection, and record the profile
+    on its row (what a finished ingest leaves behind)."""
+    indexing = CURRENT["indexing"]
+    profile = indexing.registry.active
+    await indexing.index.upsert(
+        profile,
+        [
+            IndexedChunk(
+                id=uuid.uuid5(document.id, str(i)),
+                organization_id=document.organization_id,
+                knowledge_base_id=document.knowledge_base_id,
+                document_id=document.id,
+                chunk_index=i,
+                dense=FakeEmbedder(profile.dimensions).vector(f"chunk {i}"),
+            )
+            for i in range(chunks)
+        ],
+    )
+    async with factory() as session:
+        await session.execute(
+            update(Document)
+            .where(Document.id == document.id)
+            .values(embedding_profile=profile.name)
+        )
+        await session.commit()
+
+
+async def points_of(document: Document) -> int:
+    indexing = CURRENT["indexing"]
+    scope = TenantScope(document.organization_id, document_ids=(document.id,))
+    return await indexing.index.count(indexing.registry.active, scope)
+
+
+async def test_delete_removes_the_documents_vectors_and_only_those(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    doomed = await add_document(session_factory, storage, world, b"doomed\n")
+    kept = await add_document(session_factory, storage, world, b"kept\n")
+    await index_document(session_factory, doomed, 5)
+    await index_document(session_factory, kept, 3)
+    job_id = await request_delete(session_factory, storage, world, doomed)
+
+    result = await run_delete(session_factory, storage, job_id, test_settings)
+
+    assert result.outcome is Outcome.SUCCEEDED
+    assert await points_of(doomed) == 0
+    assert await points_of(kept) == 3
+
+
+async def test_vectors_under_a_profile_without_a_collection_are_no_obstacle(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    """A document of an old profile whose collection was already removed."""
+    document = await add_document(session_factory, storage, world, b"old profile\n")
+    async with session_factory() as session:
+        await session.execute(
+            update(Document)
+            .where(Document.id == document.id)
+            .values(embedding_profile="retired-model__768__v1")
+        )
+        await session.commit()
+    job_id = await request_delete(session_factory, storage, world, document)
+
+    result = await run_delete(session_factory, storage, job_id, test_settings)
+
+    assert result.outcome is Outcome.SUCCEEDED
+    assert await count(session_factory, Document, Document.id == document.id) == 0
+
+
+async def test_an_unreachable_index_is_retried_before_anything_is_deleted(
+    session_factory: Factory,
+    storage: LocalStorage,
+    world: dict[str, Any],
+    test_settings: Settings,
+) -> None:
+    document = await add_document(session_factory, storage, world, b"stays for now\n")
+    await index_document(session_factory, document, 2)
+    job_id = await request_delete(session_factory, storage, world, document)
+
+    def refused(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    down = VectorIndex.create(test_settings, transport=httpx.MockTransport(refused))
+    CURRENT["indexing"] = replace(CURRENT["indexing"], index=down)
+    try:
+        result = await run_delete(session_factory, storage, job_id, test_settings)
+    finally:
+        await down.aclose()
+
+    assert (result.outcome, result.error_code) == (Outcome.RETRY, "INDEX_UNAVAILABLE")
+    assert storage.path_for(document.storage_key).exists()  # vectors first, then the file
+    assert await count(session_factory, Document, Document.id == document.id) == 1
 
 
 async def test_a_file_already_gone_is_fine(
@@ -179,6 +298,7 @@ async def test_a_stale_delete_worker_removes_nothing(
         factory=session_factory,
         settings=test_settings.worker,
         storage=storage,
+        indexing=CURRENT["indexing"],
     )
 
     assert result.outcome is Outcome.LOST

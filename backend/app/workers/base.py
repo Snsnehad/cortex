@@ -40,6 +40,7 @@ from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 from app.config.settings import Settings, WorkerSettings
 from app.core.logging import get_logger
 from app.models import JobStage, JobStatus
+from app.rag.index.services import IndexingServices
 from app.repositories.jobs import JobRepository
 from app.services.jobs import Claim, JobService
 from app.storage import StorageBackend
@@ -111,6 +112,7 @@ class JobRun:
         lease_seconds: int,
         storage: StorageBackend | None = None,
         config: Settings | None = None,
+        indexing: IndexingServices | None = None,
     ) -> None:
         self.claim = claim
         self.session_factory = factory
@@ -118,6 +120,7 @@ class JobRun:
         self._lease_seconds = lease_seconds
         self._storage = storage
         self._config = config
+        self._indexing = indexing
         self.removed_with_document = False
 
     @property
@@ -125,6 +128,13 @@ class JobRun:
         if self._storage is None:
             raise RuntimeError("this job run has no storage")
         return self._storage
+
+    @property
+    def indexing(self) -> IndexingServices:
+        """Embedding models, the sparse encoder and the vector index."""
+        if self._indexing is None:
+            raise RuntimeError("this job run has no indexing services")
+        return self._indexing
 
     @property
     def config(self) -> Settings:
@@ -182,6 +192,7 @@ async def run_job(
     rng: random.Random | None = None,
     storage: StorageBackend | None = None,
     config: Settings | None = None,
+    indexing: IndexingServices | None = None,
 ) -> JobResult:
     """Claim ``job_id``, run ``work``, and record the outcome. Never raises for job
     failures; the returned ``JobResult`` tells the caller whether to re-enqueue."""
@@ -208,7 +219,7 @@ async def run_job(
             return JobResult(Outcome.RETRY, retry_in_seconds=delay, error_code=code)
         return JobResult(Outcome.FAILED, error_code=code)
 
-    run = JobRun(claim, factory, settings.job_lease_seconds, storage, config)
+    run = JobRun(claim, factory, settings.job_lease_seconds, storage, config, indexing)
     try:
         metrics = await work(run)
     except JobLostError:
@@ -255,6 +266,7 @@ async def _run_in_worker(context: WorkerContext, job_id: uuid.UUID, work: Work) 
         settings=context.settings.worker,
         storage=context.storage,
         config=context.settings,
+        indexing=context.indexing,
     )
 
 

@@ -38,6 +38,11 @@ import app.models  # noqa: F401  (every table on Base.metadata)
 from app.config import Settings
 from app.database.base import Base
 from app.main import create_app
+from app.rag.embeddings import FakeEmbedder
+from app.rag.embeddings.profiles import ProfileRegistry
+from app.rag.embeddings.sparse import FakeSparseEncoder
+from app.rag.index.services import IndexingServices
+from app.rag.index.vector_index import VectorIndex
 from tests.integration.api_helpers import Api, RecordingJobQueue
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -133,6 +138,10 @@ def test_settings(migrated_database_url: str, tmp_path: Path) -> Settings:
     return base.model_copy(
         update={
             "database": base.database.model_copy(update={"name": scratch_name}),
+            # Vector collections of their own per test (removed by the `indexing` fixture).
+            "qdrant": base.qdrant.model_copy(
+                update={"collection_prefix": f"test_{uuid.uuid4().hex[:10]}_"}
+            ),
             # Uploaded files go to this test's temp dir, never into the repository.
             "storage": base.storage.model_copy(
                 update={"backend": "local", "local_root": tmp_path / "storage"}
@@ -151,6 +160,32 @@ def test_settings(migrated_database_url: str, tmp_path: Path) -> Settings:
             ),
         }
     )
+
+
+@pytest.fixture
+async def indexing(test_settings: Settings) -> AsyncIterator[IndexingServices]:
+    """Indexing with the deterministic fake models (fast, no model files) and the real
+    Qdrant, in this test's own collections, which are removed afterwards."""
+    services = IndexingServices(
+        registry=ProfileRegistry(test_settings),
+        embedder=FakeEmbedder(test_settings.embeddings.dimensions),
+        sparse=FakeSparseEncoder(),
+        index=VectorIndex.create(test_settings),
+    )
+    try:
+        yield services
+    finally:
+        await services.aclose()
+        await drop_collections(test_settings)
+
+
+async def drop_collections(settings: Settings) -> None:
+    prefix = settings.qdrant.collection_prefix
+    async with httpx.AsyncClient(base_url=settings.qdrant.url, timeout=10) as client:
+        listed = (await client.get("/collections")).json()["result"]["collections"]
+        for collection in listed:
+            if collection["name"].startswith(prefix):
+                await client.delete(f"/collections/{collection['name']}")
 
 
 @pytest.fixture

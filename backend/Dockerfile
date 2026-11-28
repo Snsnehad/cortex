@@ -40,7 +40,7 @@ FROM ${PYTHON_IMAGE} AS runtime
 # Fixed, non-root identity (uid > 10000 avoids clashing with host users on bind mounts).
 RUN groupadd --system --gid 10001 cortex \
  && useradd --system --uid 10001 --gid cortex --no-create-home --shell /usr/sbin/nologin cortex \
- && mkdir -p /data/storage \
+ && mkdir -p /data/storage /data/models \
  && chown -R cortex:cortex /data
 
 ENV PATH="/opt/venv/bin:${PATH}" \

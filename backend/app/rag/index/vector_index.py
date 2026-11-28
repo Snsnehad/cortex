@@ -163,7 +163,8 @@ class VectorIndex:
     async def aclose(self) -> None:
         await self._client.aclose()
 
-    def collection(self, profile: EmbeddingProfile) -> str:
+    def collection(self, profile: EmbeddingProfile | str) -> str:
+        """A profile (or just its name: deleting from an old profile's collection)."""
         return self._registry.collection_name(profile)
 
     # --- collections ----------------------------------------------------------------------
@@ -195,7 +196,7 @@ class VectorIndex:
         self._ensured.add(name)
         return name
 
-    async def delete_collection(self, profile: EmbeddingProfile) -> None:
+    async def delete_collection(self, profile: EmbeddingProfile | str) -> None:
         """Remove a profile's whole collection (old profiles after a reindex; tests)."""
         name = self.collection(profile)
         await self._request("DELETE", f"collections/{name}", ok=(404,))
@@ -260,43 +261,56 @@ class VectorIndex:
                 json={"points": [chunk.to_json() for chunk in batch]},
             )
 
-    async def delete(self, profile: EmbeddingProfile, scope: TenantScope) -> None:
-        """Delete every point in ``scope`` (e.g. one document's)."""
+    async def delete(self, profile: EmbeddingProfile | str, scope: TenantScope) -> None:
+        """Delete every point in ``scope`` (e.g. one document's). Reads and deletes never
+        create a collection: a missing one simply holds nothing."""
         scope = _require_scope(scope)
-        name = await self.ensure_collection(profile)
+        await self._delete_where(profile, scope.to_filter())
+
+    async def delete_from(
+        self, profile: EmbeddingProfile | str, scope: TenantScope, first_chunk_index: int
+    ) -> None:
+        """Delete the points in ``scope`` whose ``chunk_index`` is ``first_chunk_index`` or
+        more: the leftovers of a document that now has fewer chunks (or of an attempt that
+        stopped half way)."""
+        scope = _require_scope(scope)
+        selector = scope.to_filter()
+        selector["must"].append({"key": "chunk_index", "range": {"gte": first_chunk_index}})
+        await self._delete_where(profile, selector)
+
+    async def _delete_where(
+        self, profile: EmbeddingProfile | str, selector: dict[str, Any]
+    ) -> None:
         await self._request(
             "POST",
-            f"collections/{name}/points/delete",
+            f"collections/{self.collection(profile)}/points/delete",
             params={"wait": "true"},
-            json={"filter": scope.to_filter()},
+            json={"filter": selector},
+            ok=(404,),
         )
 
     async def delete_points(
-        self, profile: EmbeddingProfile, scope: TenantScope, ids: Sequence[uuid.UUID]
+        self, profile: EmbeddingProfile | str, scope: TenantScope, ids: Sequence[uuid.UUID]
     ) -> None:
         """Delete these points, but only those inside ``scope`` (stale chunks of a document
         that shrank)."""
         scope = _require_scope(scope)
         if not ids:
             return
-        name = await self.ensure_collection(profile)
         selector = scope.to_filter()
         selector["must"].append({"has_id": [str(i) for i in ids]})
-        await self._request(
-            "POST",
-            f"collections/{name}/points/delete",
-            params={"wait": "true"},
-            json={"filter": selector},
-        )
+        await self._delete_where(profile, selector)
 
-    async def count(self, profile: EmbeddingProfile, scope: TenantScope) -> int:
+    async def count(self, profile: EmbeddingProfile | str, scope: TenantScope) -> int:
         scope = _require_scope(scope)
-        name = await self.ensure_collection(profile)
         response = await self._request(
             "POST",
-            f"collections/{name}/points/count",
+            f"collections/{self.collection(profile)}/points/count",
             json={"filter": scope.to_filter(), "exact": True},
+            ok=(404,),
         )
+        if response.status_code == 404:
+            return 0
         return int(self._result(response)["count"])
 
     async def search_dense(
@@ -318,10 +332,9 @@ class VectorIndex:
         scope = _require_scope(scope)
         if limit < 1:
             raise ValueError("limit must be at least 1")
-        name = await self.ensure_collection(profile)
         response = await self._request(
             "POST",
-            f"collections/{name}/points/query",
+            f"collections/{self.collection(profile)}/points/query",
             json={
                 "query": query,
                 "using": using,
@@ -329,7 +342,10 @@ class VectorIndex:
                 "limit": limit,
                 "with_payload": True,
             },
+            ok=(404,),
         )
+        if response.status_code == 404:  # no collection yet: nothing indexed
+            return []
         hits = []
         for point in self._result(response).get("points", []):
             payload = point.get("payload") or {}

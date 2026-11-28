@@ -9,10 +9,12 @@ import hashlib
 import io
 import itertools
 import uuid
-from collections.abc import AsyncGenerator
+from collections.abc import AsyncGenerator, Iterator
+from dataclasses import replace
 from pathlib import Path
 from typing import Any
 
+import httpx
 import pytest
 from sqlalchemy import select, text, update
 from sqlalchemy.exc import DBAPIError
@@ -28,7 +30,13 @@ from app.models import (
     KnowledgeBase,
     OrgRole,
     ProcessingJob,
+    UsageEvent,
+    UsageEventType,
 )
+from app.rag.embeddings import EmbeddingRequestError, EmbeddingUnavailableError
+from app.rag.embeddings.local import FastEmbedProvider
+from app.rag.index.services import IndexingServices
+from app.rag.index.vector_index import TenantScope, VectorIndex
 from app.repositories.jobs import JobRepository
 from app.services.documents import DocumentService
 from app.storage import StorageUnavailableError
@@ -45,6 +53,8 @@ pytestmark = pytest.mark.anyio
 
 Factory = async_sessionmaker[AsyncSession]
 NL = chr(10)
+MODEL = "BAAI/bge-small-en-v1.5"
+MODEL_CACHE = str(Path(__file__).resolve().parents[3] / "model_cache")
 
 
 @pytest.fixture
@@ -82,6 +92,16 @@ async def add(
     return added.document, added.job.id
 
 
+CURRENT: dict[str, IndexingServices] = {}
+
+
+@pytest.fixture(autouse=True)
+def _use_indexing(indexing: IndexingServices) -> Iterator[None]:
+    CURRENT["indexing"] = indexing
+    yield
+    CURRENT.clear()
+
+
 async def ingest(factory: Factory, storage: Any, job_id: uuid.UUID, settings: Settings) -> Any:
     return await run_job(
         job_id,
@@ -90,6 +110,7 @@ async def ingest(factory: Factory, storage: Any, job_id: uuid.UUID, settings: Se
         settings=settings.worker,
         storage=storage,
         config=settings,
+        indexing=CURRENT["indexing"],
     )
 
 
@@ -109,6 +130,19 @@ async def state(
     assert fresh is not None
     assert job is not None
     return fresh, job, chunks
+
+
+async def points_of(document: Document) -> int:
+    indexing = CURRENT["indexing"]
+    scope = TenantScope(document.organization_id, document_ids=(document.id,))
+    return await indexing.index.count(indexing.registry.active, scope)
+
+
+async def usage_of(factory: Factory, document: Document) -> list[UsageEvent]:
+    async with factory() as session:
+        return list(
+            await session.scalars(select(UsageEvent).where(UsageEvent.document_id == document.id))
+        )
 
 
 async def set_chunk_size(factory: Factory, world: dict[str, Any], size: int, overlap: int) -> None:
@@ -166,8 +200,21 @@ async def test_a_pdf_becomes_chunks_with_correct_pages(
     assert job.metrics is not None
     assert job.metrics["chunks"] == len(chunks)
     assert job.metrics["page_count"] == 3
-    assert job.metrics["token_counter"] == "approximate"
-    assert set(job.metrics["duration_ms"]) == {"extract", "chunk", "store"}
+    assert job.metrics["token_counter"] == "approximate"  # the fake model has no tokenizer
+    assert set(job.metrics["duration_ms"]) == {"extract", "chunk", "store", "embed", "index"}
+    # Embedded and indexed: one point per chunk, every chunk marked, usage recorded.
+    assert job.metrics["points"] == len(chunks)
+    assert all(c.indexed_at is not None for c in chunks)
+    assert await points_of(document) == len(chunks)
+    [usage] = await usage_of(session_factory, document)
+    assert (usage.event_type, usage.provider, usage.model) == (
+        UsageEventType.DOC_EMBEDDING,
+        "fastembed",
+        "fake-hashing",
+    )
+    assert usage.input_tokens == sum(c.token_count for c in chunks)
+    assert usage.organization_id == world["org"].id
+    assert usage.user_id == world["owner"].id  # who uploaded it
 
 
 async def test_markdown_sections_become_section_paths(
@@ -222,6 +269,8 @@ async def test_reprocessing_replaces_the_chunks_instead_of_adding(
     fresh, _, second = await state(session_factory, document, again.job.id)
     assert 0 < len(second) < len(first)
     assert fresh.chunk_count == len(second)
+    assert await points_of(document) == len(second)  # the extra old points are gone
+    assert len(await usage_of(session_factory, document)) == 2  # one per successful run
     assert [c.chunk_index for c in second] == list(range(len(second)))
     assert second[0].id == first[0].id  # deterministic ids: index 0 is overwritten
 
@@ -248,6 +297,7 @@ async def test_running_the_same_job_twice_after_a_lost_lease_gives_the_same_chun
 
     _, _, second = await state(session_factory, document, job_id)
     assert [(c.id, c.content_hash) for c in second] == [(c.id, c.content_hash) for c in first]
+    assert await points_of(document) == len(second)  # same ids: replaced, not duplicated
 
 
 async def test_chunks_never_exceed_what_the_model_reads(
@@ -437,6 +487,109 @@ async def test_unavailable_storage_is_retried(
     assert (fresh.status, job.status) == (DocumentStatus.PROCESSING, JobStatus.RETRYING)
 
 
+class BrokenEmbedder:
+    """Fails the way a provider does: temporarily or for good."""
+
+    def __init__(self, error: Exception) -> None:
+        self.error = error
+        self.model = "broken"
+        self.dimensions = 384
+
+    async def embed_documents(self, texts: Any) -> Any:
+        raise self.error
+
+    async def embed_query(self, text: str) -> Any:
+        raise self.error
+
+    async def aclose(self) -> None:
+        return None
+
+
+@pytest.mark.parametrize(
+    ("error", "outcome", "code", "status"),
+    [
+        (
+            EmbeddingUnavailableError("busy"),
+            Outcome.RETRY,
+            "EMBEDDING_UNAVAILABLE",
+            DocumentStatus.PROCESSING,
+        ),
+        (
+            EmbeddingRequestError("The embedding service refused the request (HTTP 401)."),
+            Outcome.FAILED,
+            "EMBEDDING_FAILED",
+            DocumentStatus.FAILED,
+        ),
+    ],
+)
+async def test_embedding_failures_are_retried_or_final(
+    session_factory: Factory,
+    storage: LocalStorage,
+    world: dict[str, Any],
+    test_settings: Settings,
+    error: Exception,
+    outcome: Outcome,
+    code: str,
+    status: DocumentStatus,
+) -> None:
+    CURRENT["indexing"] = replace(CURRENT["indexing"], embedder=BrokenEmbedder(error))
+    document, job_id = await add(session_factory, storage, world, b"Text to embed.")
+
+    result = await ingest(session_factory, storage, job_id, test_settings)
+
+    assert (result.outcome, result.error_code) == (outcome, code)
+    fresh, _, chunks = await state(session_factory, document, job_id)
+    assert fresh.status is status
+    assert all(c.indexed_at is None for c in chunks)
+    assert await points_of(document) == 0
+    assert await usage_of(session_factory, document) == []
+
+
+async def test_an_unreachable_vector_index_is_retried(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    def refused(request: httpx.Request) -> httpx.Response:
+        raise httpx.ConnectError("refused", request=request)
+
+    down = VectorIndex.create(test_settings, transport=httpx.MockTransport(refused))
+    CURRENT["indexing"] = replace(CURRENT["indexing"], index=down)
+    document, job_id = await add(session_factory, storage, world, b"Text to index.")
+    try:
+        result = await ingest(session_factory, storage, job_id, test_settings)
+    finally:
+        await down.aclose()
+
+    assert (result.outcome, result.error_code) == (Outcome.RETRY, "INDEX_UNAVAILABLE")
+    fresh, _, chunks = await state(session_factory, document, job_id)
+    assert fresh.status is DocumentStatus.PROCESSING
+    assert all(c.indexed_at is None for c in chunks)
+
+
+async def test_the_exact_tokenizer_is_used_with_the_local_model(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    """The real bge-small: chunk sizes in its own tokens, never over the budget."""
+    local = FastEmbedProvider(MODEL, 384, cache_dir=MODEL_CACHE, batch_size=8)
+    CURRENT["indexing"] = replace(CURRENT["indexing"], embedder=local)
+    await set_chunk_size(session_factory, world, 64, 0)
+    content = " ".join(
+        f"Arbeitnehmerüberlassung clause {i} governs internationalization." for i in range(40)
+    )
+    document, job_id = await add(session_factory, storage, world, content.encode())
+
+    result = await ingest(session_factory, storage, job_id, test_settings)
+
+    assert result.outcome is Outcome.SUCCEEDED
+    _, job, chunks = await state(session_factory, document, job_id)
+    assert job.metrics is not None
+    assert job.metrics["token_counter"] == "exact"
+    counter = await local.token_counter()
+    assert all(c.token_count == counter.count(c.text) <= 64 for c in chunks)
+    assert await points_of(document) == len(chunks)
+    [usage] = await usage_of(session_factory, document)
+    assert usage.model == MODEL
+
+
 # --- fencing --------------------------------------------------------------------------------
 
 
@@ -467,11 +620,51 @@ async def test_a_document_deleted_during_processing_gets_no_chunks(
         settings=test_settings.worker,
         storage=storage,
         config=test_settings,
+        indexing=CURRENT["indexing"],
     )
 
     assert result.outcome is Outcome.LOST
     fresh, job, chunks = await state(session_factory, document, job_id)
     assert (fresh.status, job.status, chunks) == (DocumentStatus.DELETING, JobStatus.CANCELLED, [])
+
+
+async def test_a_job_lost_before_finalizing_marks_nothing(
+    session_factory: Factory, storage: LocalStorage, world: dict[str, Any], test_settings: Settings
+) -> None:
+    """The job is cancelled after the points were written: chunks stay unmarked, no usage
+    is recorded, and the job is LOST (the next attempt, or the delete, cleans up)."""
+    document, job_id = await add(session_factory, storage, world, b"Lost at the end.")
+    real_ingest = _ingest
+
+    async def cancel_while_indexing(run: JobRun) -> Any:
+        original = run.heartbeat
+
+        async def heartbeat(stage: Any = None) -> None:
+            await original(stage)
+            if str(stage) == "INDEXING":
+                async with session_factory() as session:
+                    await JobRepository(session).cancel_active(job_id)
+                    await session.commit()
+
+        run.heartbeat = heartbeat  # type: ignore[method-assign]
+        return await real_ingest(run)
+
+    result = await run_job(
+        job_id,
+        cancel_while_indexing,
+        factory=session_factory,
+        settings=test_settings.worker,
+        storage=storage,
+        config=test_settings,
+        indexing=CURRENT["indexing"],
+    )
+
+    assert result.outcome is Outcome.LOST
+    _, job, chunks = await state(session_factory, document, job_id)
+    assert job.status is JobStatus.CANCELLED
+    assert chunks
+    assert all(c.indexed_at is None for c in chunks)
+    assert await usage_of(session_factory, document) == []
 
 
 async def test_the_held_transaction_locks_the_job_until_it_commits(

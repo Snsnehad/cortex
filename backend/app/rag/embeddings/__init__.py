@@ -45,6 +45,6 @@ def create_embedding_provider(settings: EmbeddingSettings) -> EmbeddingProvider:
         settings.dimensions,
         cache_dir=settings.cache_dir,
         threads=settings.threads,
-        batch_size=settings.batch_size,
+        batch_size=settings.local_batch_size,
         memory_arena=settings.onnx_memory_arena,
     )

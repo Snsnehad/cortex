@@ -9,19 +9,40 @@ import hashlib
 import tempfile
 import time
 import uuid
-from contextlib import aclosing
+from collections.abc import Iterator, Sequence
+from contextlib import aclosing, contextmanager
 from dataclasses import asdict, dataclass
 from functools import partial
 from typing import IO, Any
 
 from anyio import to_thread
 from celery import Task, shared_task
-from sqlalchemy import select, text, update
+from sqlalchemy import func, select, text, update
 
 from app.core.logging import get_logger
-from app.models import Document, JobStage, JobStatus, JobType, KnowledgeBase
-from app.rag.chunking.tokens import ApproximateTokenCounter
-from app.rag.embeddings.profiles import ProfileMismatchError, ProfileRegistry
+from app.models import (
+    Document,
+    DocumentChunk,
+    JobStage,
+    JobStatus,
+    JobType,
+    KnowledgeBase,
+    UsageEvent,
+    UsageEventType,
+)
+from app.rag.chunking.chunker import Chunk
+from app.rag.embeddings.base import EmbeddingRequestError, EmbeddingUnavailableError
+from app.rag.embeddings.profiles import (
+    EmbeddingConfigurationError,
+    ProfileMismatchError,
+    ProfileRegistry,
+)
+from app.rag.index.vector_index import (
+    IndexedChunk,
+    TenantScope,
+    VectorIndexError,
+    VectorIndexUnavailableError,
+)
 from app.rag.ingestion import pipeline
 from app.rag.ingestion.parsed import ExtractionError, ExtractionLimits
 from app.rag.ingestion.pipeline import ChunkingOptions
@@ -77,6 +98,7 @@ class _Source:
     mime_type: str
     content_hash: str
     knowledge_base_id: uuid.UUID
+    uploaded_by_user_id: uuid.UUID | None
     options: ChunkingOptions
 
 
@@ -110,6 +132,7 @@ async def _load_source(run: JobRun) -> _Source:
         mime_type=document.mime_type,
         content_hash=document.content_hash,
         knowledge_base_id=knowledge_base.id,
+        uploaded_by_user_id=document.uploaded_by_user_id,
         options=ChunkingOptions(
             embedding_profile=knowledge_base.embedding_profile,
             chunk_size_tokens=knowledge_base.chunk_size_tokens,
@@ -164,6 +187,63 @@ def _limits(run: JobRun) -> ExtractionLimits:
     )
 
 
+EMBEDDING_UNAVAILABLE = "EMBEDDING_UNAVAILABLE"
+EMBEDDING_FAILED = "EMBEDDING_FAILED"
+EMBEDDING_CONFIGURATION_INVALID = "EMBEDDING_CONFIGURATION_INVALID"
+INDEX_UNAVAILABLE = "INDEX_UNAVAILABLE"
+INDEX_FAILED = "INDEX_FAILED"
+EMBED_BATCH = 64  # chunks per embedding call; the lease is renewed after each batch
+
+
+@contextmanager
+def _indexing_errors() -> Iterator[None]:
+    """Embedding and vector-index failures as job failures: temporary ones are retried,
+    the rest fail the document with a clear code. Messages never contain text."""
+    try:
+        yield
+    except EmbeddingUnavailableError as exc:
+        raise TransientError(EMBEDDING_UNAVAILABLE, exc.message) from exc
+    except EmbeddingRequestError as exc:
+        raise PermanentError(EMBEDDING_FAILED, exc.message) from exc
+    except EmbeddingConfigurationError as exc:
+        raise PermanentError(EMBEDDING_CONFIGURATION_INVALID, str(exc)) from exc
+    except VectorIndexUnavailableError as exc:
+        raise TransientError(INDEX_UNAVAILABLE, str(exc)) from exc
+    except VectorIndexError as exc:
+        raise PermanentError(INDEX_FAILED, str(exc)) from exc
+
+
+async def _embed(
+    run: JobRun, chunks: Sequence[Chunk], knowledge_base_id: uuid.UUID
+) -> list[IndexedChunk]:
+    """Dense and sparse vectors for every chunk, in batches (stage EMBEDDING)."""
+    claim, indexing = run.claim, run.indexing
+    await run.heartbeat(JobStage.EMBEDDING)
+    points: list[IndexedChunk] = []
+    for start in range(0, len(chunks), EMBED_BATCH):
+        batch = chunks[start : start + EMBED_BATCH]
+        texts = [c.text for c in batch]
+        with _indexing_errors():
+            dense = await indexing.embedder.embed_documents(texts)
+            sparse = await indexing.sparse.encode_documents(texts)
+        points.extend(
+            IndexedChunk(
+                id=c.id,
+                organization_id=claim.organization_id,
+                knowledge_base_id=knowledge_base_id,
+                document_id=claim.document_id,
+                chunk_index=c.index,
+                dense=d,
+                sparse=s,
+                page_start=c.page_start,
+                page_end=c.page_end,
+            )
+            for c, d, s in zip(batch, dense, sparse, strict=True)
+        )
+        await run.heartbeat(JobStage.EMBEDDING)  # each batch may take a while
+    return points
+
+
 def _millis(started: float) -> int:
     return round((time.perf_counter() - started) * 1000)
 
@@ -188,13 +268,15 @@ async def _ingest(run: JobRun) -> dict[str, Any] | None:
 
     await run.heartbeat(JobStage.CHUNKING)
     started = time.perf_counter()
+    with _indexing_errors():  # the exact counter comes with the model
+        counter, counter_kind = await run.indexing.token_counter()
     chunks = await to_thread.run_sync(
         partial(
             pipeline.chunk,
             extracted,
             document_id=claim.document_id,
             options=source.options,
-            counter=ApproximateTokenCounter(),
+            counter=counter,
         )
     )
     chunk_ms = _millis(started)
@@ -222,20 +304,70 @@ async def _ingest(run: JobRun) -> dict[str, Any] | None:
         )
     store_ms = _millis(started)
 
+    started = time.perf_counter()
+    points = await _embed(run, chunks, source.knowledge_base_id)
+    embed_ms = _millis(started)
+
+    # Stage INDEXING: upsert (same ids replace), then drop points beyond the new last chunk
+    # (the document shrank, or an earlier attempt stopped half way).
+    started = time.perf_counter()
+    await run.heartbeat(JobStage.INDEXING)
+    indexing = run.indexing
+    scope = TenantScope(claim.organization_id, document_ids=(claim.document_id,))
+    with _indexing_errors():
+        profile = indexing.registry.require(source.options.embedding_profile)
+        await indexing.index.upsert(profile, points)
+        await indexing.index.delete_from(profile, scope, first_chunk_index=len(chunks))
+    index_ms = _millis(started)
+
     tokens = [c.token_count for c in chunks]
+    # Finalize, only while the job is still ours: chunks marked indexed, usage recorded.
+    # run_job then marks the job SUCCEEDED and the document READY.
+    async with run.held_transaction(JobStage.INDEXING) as session:
+        await session.execute(
+            update(DocumentChunk)
+            .where(
+                DocumentChunk.document_id == claim.document_id,
+                DocumentChunk.organization_id == claim.organization_id,
+                DocumentChunk.embedding_profile == profile.name,
+            )
+            .values(indexed_at=func.now())
+        )
+        session.add(
+            UsageEvent(
+                organization_id=claim.organization_id,
+                user_id=source.uploaded_by_user_id,
+                event_type=UsageEventType.DOC_EMBEDDING,
+                provider=profile.provider,
+                model=indexing.embedder.model,
+                input_tokens=sum(tokens),
+                output_tokens=0,
+                latency_ms=embed_ms,
+                document_id=claim.document_id,
+            )
+        )
+
     metrics: dict[str, Any] = {
         **extracted.metrics,
         "chunks": len(chunks),
         "tokens_total": sum(tokens),
         "tokens_max": max(tokens, default=0),
-        "token_counter": "approximate",
-        "duration_ms": {"extract": extract_ms, "chunk": chunk_ms, "store": store_ms},
+        "token_counter": counter_kind,
+        "embedding_profile": profile.name,
+        "points": len(points),
+        "duration_ms": {
+            "extract": extract_ms,
+            "chunk": chunk_ms,
+            "store": store_ms,
+            "embed": embed_ms,
+            "index": index_ms,
+        },
     }
     logger.info(
-        "document.chunked",
+        "document.indexed",
         document_id=str(claim.document_id),
         chunks=len(chunks),
-        duration_ms=extract_ms + chunk_ms + store_ms,
+        duration_ms=extract_ms + chunk_ms + store_ms + embed_ms + index_ms,
     )
     return metrics
 
@@ -253,8 +385,8 @@ async def _delete_document(run: JobRun) -> None:
     so a retry after a crash simply repeats what is left.
 
     Order matters: rows last. Until they are gone the document is still DELETING (invisible),
-    and the job can be retried; deleting the rows first would lose track of the file.
-    (Phase 7 adds the vector purge here, before the rows, so no search returns it.)"""
+    and the job can be retried; deleting the rows first would lose track of the file and
+    of the vectors. The vectors go first of all, so no search can return the document."""
     claim = run.claim
     async with run.session_factory() as session:
         document = await session.scalar(
@@ -267,6 +399,24 @@ async def _delete_document(run: JobRun) -> None:
             run.mark_removed_with_document()
             return
         storage_key, knowledge_base_id = document.storage_key, document.knowledge_base_id
+        # Every profile the document has vectors under (one, or two during a reindex).
+        profiles = set(
+            await session.scalars(
+                select(DocumentChunk.embedding_profile)
+                .where(
+                    DocumentChunk.document_id == claim.document_id,
+                    DocumentChunk.organization_id == claim.organization_id,
+                )
+                .distinct()
+            )
+        )
+        if document.embedding_profile:
+            profiles.add(document.embedding_profile)
+        await session.commit()
+    scope = TenantScope(claim.organization_id, document_ids=(claim.document_id,))
+    for profile_name in sorted(profiles):
+        with _indexing_errors():  # an old profile's collection may be gone: nothing to do
+            await run.indexing.index.delete(profile_name, scope)
     try:
         await run.storage.delete(storage_key)  # a missing file is fine (idempotent)
     except StorageUnavailableError as exc:

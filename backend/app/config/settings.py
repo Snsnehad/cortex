@@ -131,6 +131,10 @@ class EmbeddingSettings(BaseModel):
     sparse_model: str = "Qdrant/bm25"
     sparse_language: str = "english"
     threads: int = Field(default=1, ge=1, le=64)
+    # Chunks per ONNX inference call. Attention memory grows with it: measured in the
+    # worker container (TASK-07.05), the process peaked at 432 MB with 4, 542 MB with 8 and
+    # ~570 MB with 32 (model alone: 340 MB), while speed barely changed.
+    local_batch_size: int = Field(default=4, ge=1, le=256)
     onnx_memory_arena: bool = False
     # Only used by the openai_compatible provider.
     base_url: str | None = None

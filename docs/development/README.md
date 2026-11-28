@@ -730,6 +730,13 @@ Use `run.held_transaction()` for any final write of a job's work.
 - Errors: `EmbeddingUnavailableError` → retry later; `EmbeddingRequestError` → permanent. Never put texts or keys in messages.
 - Exact token counts: `await provider.token_counter()` (fastembed) → `TokenizerCounter`.
 
+### Embedding and indexing in the ingest task (TASK-07.05)
+
+After chunks are stored: stage `EMBEDDING` (dense + BM25 in batches of 64 chunks, lease renewed per batch), stage `INDEXING` (upsert; delete the document's points with `chunk_index` ≥ the new count), then one fenced transaction marks chunks `indexed_at` and records a `DOC_EMBEDDING` usage event; `run_job` marks the job SUCCEEDED and the document READY.
+
+- Worker processes hold `IndexingServices` (models load on first use). Tests use the `indexing` fixture (fake models, real Qdrant, per-test collections cleaned up).
+- The containerised worker keeps the models in the `cortex_model_cache` volume and needs 768 MiB (ADR-029). To measure memory, use the cgroup's `memory.peak` or `VmHWM`, not samples between calls.
+
 ### Sparse vectors (TASK-07.04)
 
 `create_sparse_encoder(settings.embeddings)` → `Bm25Encoder` (`app/rag/embeddings/sparse.py`): `encode_documents(texts)` / `encode_query(text)` → `SparseVector`. IDF is applied by Qdrant (the collection's `idf` modifier), not by the encoder. Tests use `FakeSparseEncoder`. Changing `sparse_model` or `sparse_language` needs a new `profile_version`.

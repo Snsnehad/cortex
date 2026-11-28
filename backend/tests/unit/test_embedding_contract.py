@@ -202,8 +202,11 @@ async def test_the_counter_leaves_the_models_truncation_alone(
 
 
 def test_the_settings_choose_the_provider() -> None:
-    local = create_embedding_provider(EmbeddingSettings(cache_dir="c", threads=2))
+    local = create_embedding_provider(
+        EmbeddingSettings(cache_dir="c", threads=2, local_batch_size=3, batch_size=50)
+    )
     assert isinstance(local, FastEmbedProvider)
+    assert local._batch_size == 3  # the local batch size, not the remote one
     assert local._model is None  # nothing loaded yet
 
     remote = create_embedding_provider(

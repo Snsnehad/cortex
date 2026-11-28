@@ -34,6 +34,7 @@ from sqlalchemy.ext.asyncio import AsyncEngine, AsyncSession, async_sessionmaker
 from app.config import Settings, get_settings
 from app.core.logging import get_logger
 from app.database.session import create_engine, create_session_factory
+from app.rag.index.services import IndexingServices
 from app.storage import StorageBackend, create_storage
 
 logger = get_logger("cortex.worker")
@@ -50,6 +51,7 @@ class WorkerContext:
     engine: AsyncEngine
     session_factory: async_sessionmaker[AsyncSession]
     storage: StorageBackend
+    indexing: IndexingServices
 
 
 _settings: Settings | None = None
@@ -88,6 +90,7 @@ def get_context() -> WorkerContext:
             engine=engine,
             session_factory=create_session_factory(engine),
             storage=create_storage(settings.storage),  # touches nothing until used
+            indexing=IndexingServices.create(settings),  # models load on first use
         )
         logger.info("worker.context_created", pid=pid)
     return _context
@@ -136,6 +139,7 @@ def shutdown() -> None:
         return
     try:
         context.runner.run(context.storage.aclose())
+        context.runner.run(context.indexing.aclose())
         context.runner.run(context.engine.dispose())
     finally:
         context.runner.close()

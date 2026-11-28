@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Fixed
+- 2026-11-29 — The background worker ran out of memory while embedding (killed at 512 MiB); it now gets 768 MiB and embeds in batches of 4, measured at a 482 MiB peak [TASK-07.05].
 - 2026-11-28 — A worker that hit its soft time limit while waiting (for the database, storage or text extraction) now stops that job cleanly and records `TIME_LIMIT_EXCEEDED`; before, the half-finished job could resume inside the next task [TASK-06.07].
 - 2026-11-28 — The containerised API now gets the broker address on the compose network (it would have tried to enqueue jobs to itself) [TASK-05.06].
 - 2026-11-27 — The local-storage symlink-escape test had silently become a skip on Linux CI after storage folders became lazy; it runs again, and may now skip only on Windows [TASK-04.05 follow-up].
@@ -12,6 +13,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 - 2026-11-27 — Local storage: temporary files now live in `<root>/.tmp/`, so real document paths stay under Windows' 260-character limit [TASK-04.04].
 
 ### Added
+- 2026-11-29 — Documents are now embedded and indexed: READY means searchable-ready (dense and keyword vectors in Qdrant, chunks marked indexed, embedding usage recorded); reprocessing never leaves stale or duplicate vectors, and deleting a document removes its vectors first. Chunk sizes use the model's exact tokenizer [TASK-07.05].
 - 2026-11-28 — Keyword (sparse) vectors with BM25 for hybrid search: tiny and fast, word importance computed by Qdrant from the live index [TASK-07.04].
 - 2026-11-28 — Vector index on Qdrant: one collection per embedding profile with dense and sparse vectors, batched upserts, and counts, deletes and searches that can only ever run inside one organization; uses Qdrant's REST API directly instead of the official client, which would cost ~79 MiB of RAM per process [TASK-07.03].
 - 2026-11-28 — Embedding profiles: each knowledge base stays tied to the embedding model it was built with, and its documents are refused (`EMBEDDING_PROFILE_MISMATCH`) rather than mixed with vectors from another model; a worker configured with dimensions that do not match its model refuses to start [TASK-07.02].

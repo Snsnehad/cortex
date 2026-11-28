@@ -65,11 +65,17 @@ class EmbeddingProfile:
         )
 
     def collection_name(self, prefix: str) -> str:
-        """``<prefix><readable slug>_<8 hex of the name>``: readable in the Qdrant UI, safe
-        characters only, and two names that slug alike (``a-b`` / ``a_b``) still differ."""
-        slug = _NOT_SLUG.sub("_", self.name.lower()).strip("_")
-        digest = hashlib.sha256(self.name.encode()).hexdigest()[:8]
-        return f"{prefix}{slug}_{digest}"
+        return collection_name(self.name, prefix)
+
+
+def collection_name(profile_name: str, prefix: str) -> str:
+    """``<prefix><readable slug>_<8 hex of the name>``: readable in the Qdrant UI, safe
+    characters only, and two names that slug alike (``a-b`` / ``a_b``) still differ. Only
+    the name is needed, so the collection of an old profile can be found (to delete from
+    it) without knowing its model."""
+    slug = _NOT_SLUG.sub("_", profile_name.lower()).strip("_")
+    digest = hashlib.sha256(profile_name.encode()).hexdigest()[:8]
+    return f"{prefix}{slug}_{digest}"
 
 
 class ProfileRegistry:
@@ -85,8 +91,9 @@ class ProfileRegistry:
             raise ProfileMismatchError(name, self.active.name)
         return self.active
 
-    def collection_name(self, profile: EmbeddingProfile) -> str:
-        return profile.collection_name(self._prefix)
+    def collection_name(self, profile: EmbeddingProfile | str) -> str:
+        name = profile if isinstance(profile, str) else profile.name
+        return collection_name(name, self._prefix)
 
     def check_collection(self, profile: EmbeddingProfile, vector_size: int) -> None:
         """An existing collection must hold vectors of the profile's size."""

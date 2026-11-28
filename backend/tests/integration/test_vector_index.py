@@ -178,6 +178,38 @@ async def test_an_incompatible_existing_collection_is_refused(
         await index.ensure_collection(profile)
 
 
+async def test_reads_and_deletes_never_create_a_collection(
+    index: VectorIndex, profile: EmbeddingProfile, settings: Settings
+) -> None:
+    """Before anything was indexed there is no collection: reads find nothing, deletes have
+    nothing to do, and neither creates one (deleting from an old profile must not)."""
+    scope = TenantScope(uuid.uuid4())
+    assert await index.search_dense(profile, scope, unit(1), limit=3) == []
+    assert await index.search_sparse(profile, scope, SparseVector((1,), (1.0,)), limit=3) == []
+    assert await index.count(profile, scope) == 0
+    await index.delete(profile, scope)
+    await index.delete_from(profile, scope, first_chunk_index=0)
+    await index.delete_points(profile, scope, [uuid.uuid4()])
+    await index.delete("retired-model__768__v1", scope)  # by name only
+    name = index.collection(profile)
+    assert (await raw(settings, "GET", f"/collections/{name}")).status_code == 404
+
+
+async def test_delete_from_removes_only_the_tail(
+    index: VectorIndex, profile: EmbeddingProfile
+) -> None:
+    org, kb, doc, other = uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    await index.upsert(
+        profile,
+        [chunk(org, kb, doc, i) for i in range(8)] + [chunk(org, kb, other, i) for i in range(8)],
+    )
+
+    await index.delete_from(profile, TenantScope(org, document_ids=(doc,)), first_chunk_index=5)
+
+    assert await index.count(profile, TenantScope(org, document_ids=(doc,))) == 5
+    assert await index.count(profile, TenantScope(org, document_ids=(other,))) == 8
+
+
 async def test_a_collection_can_be_removed(
     index: VectorIndex, profile: EmbeddingProfile, settings: Settings
 ) -> None:
