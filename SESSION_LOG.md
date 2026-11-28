@@ -304,6 +304,10 @@ Newest session first. Each entry is the handoff for the next session.
 - **TASK-07.03 COMPLETED**: `app/rag/index/vector_index.py`. 1872 passed, 1 skipped (33 integration tests against Qdrant 1.20.2). Mutations 27/27 after adding tests for 5 survivors (one test claimed to cover connection errors but timed out instead on Windows).
 - Qdrant left clean after every test and mutation run (no collections).
 
-**Exact next task:** **TASK-07.04**: sparse encoder with fastembed `Qdrant/bm25` (`SparseTextEmbedding`): `encode_documents(texts)` / `encode_query(text)` → `SparseVector`; loaded lazily like the dense model; measure its download size and RAM first (owner's rule). Unit tests: non-empty sparse vectors for normal text, empty text → empty vector, the same word gives the same index, query vs document encoding.
+- TASK-07.03 CI on main: run 46170289168 SUCCESS.
+- **TASK-07.04 COMPLETED**: `sparse.py` (Bm25Encoder, FakeSparseEncoder); SparseVector moved to `embeddings/base.py`. 1899 passed, 1 skipped; mutations 13/13 after 3 tests added (empty input must not load the model; wrong vector count; case-insensitivity).
+- Measured BM25 first (owner's rule): < 1 MB files, +5 MiB, 0.6 s for 500 long texts. CI model cache key changed so BM25 is cached too (first run will re-download both models once).
+
+**Exact next task:** **TASK-07.05**: pipeline stages embed → index → finalize in the ingest task: switch chunk token counting to the exact `TokenizerCounter` (from the dense provider), embed chunks in batches (dense + BM25), upsert to the profile's collection, delete stale points when a document shrank, set chunks' `indexed_at`, document READY, job SUCCEEDED, usage event; map embedding/index errors to transient/permanent job failures; delete task purges the document's points. **Before that: build the worker image and measure its RAM with the model loaded in the container (two processes vs 512 MiB limit) and show the owner the numbers** (B-02). E2E test: upload → READY with N points; reprocess → still N points.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

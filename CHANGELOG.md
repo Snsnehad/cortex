@@ -12,6 +12,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 - 2026-11-27 — Local storage: temporary files now live in `<root>/.tmp/`, so real document paths stay under Windows' 260-character limit [TASK-04.04].
 
 ### Added
+- 2026-11-28 — Keyword (sparse) vectors with BM25 for hybrid search: tiny and fast, word importance computed by Qdrant from the live index [TASK-07.04].
 - 2026-11-28 — Vector index on Qdrant: one collection per embedding profile with dense and sparse vectors, batched upserts, and counts, deletes and searches that can only ever run inside one organization; uses Qdrant's REST API directly instead of the official client, which would cost ~79 MiB of RAM per process [TASK-07.03].
 - 2026-11-28 — Embedding profiles: each knowledge base stays tied to the embedding model it was built with, and its documents are refused (`EMBEDDING_PROFILE_MISMATCH`) rather than mixed with vectors from another model; a worker configured with dimensions that do not match its model refuses to start [TASK-07.02].
 - 2026-11-28 — Embedding providers: a local model (bge-small via fastembed, no external service, loaded on first use, ~200 MiB per process), any OpenAI-compatible embeddings API (batched, with timeouts and retries), and a deterministic fake for tests; an exact token counter from the model's own tokenizer [TASK-07.01].

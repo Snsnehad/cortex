@@ -125,6 +125,11 @@ class EmbeddingSettings(BaseModel):
     # bge-small, it raised peak memory from ~205 MiB to 310-760 MiB (batch 4-32) for
     # 15-20 % more speed.
     cache_dir: str = "model_cache"
+    # Sparse (keyword) vectors for hybrid search: fastembed's BM25 (TASK-07.04). Tiny (no
+    # ONNX model: stopwords and a stemmer, ~5 MiB loaded). The language picks the stopword
+    # list and stemmer. Changing either changes the vectors: bump profile_version.
+    sparse_model: str = "Qdrant/bm25"
+    sparse_language: str = "english"
     threads: int = Field(default=1, ge=1, le=64)
     onnx_memory_arena: bool = False
     # Only used by the openai_compatible provider.

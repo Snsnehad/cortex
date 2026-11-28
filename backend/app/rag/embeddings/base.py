@@ -17,9 +17,25 @@ Messages never contain the texts being embedded or any credential.
 """
 
 from collections.abc import Sequence
-from typing import Protocol, runtime_checkable
+from dataclasses import dataclass
+from typing import Any, Protocol, runtime_checkable
 
 Vector = list[float]
+
+
+@dataclass(frozen=True, slots=True)
+class SparseVector:
+    """Term ids and weights (BM25 for documents; Qdrant applies IDF itself)."""
+
+    indices: tuple[int, ...]
+    values: tuple[float, ...]
+
+    def __post_init__(self) -> None:
+        if len(self.indices) != len(self.values):
+            raise ValueError("a sparse vector needs one value per index")
+
+    def to_json(self) -> dict[str, Any]:
+        return {"indices": list(self.indices), "values": list(self.values)}
 
 
 class EmbeddingError(Exception):

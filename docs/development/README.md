@@ -730,6 +730,10 @@ Use `run.held_transaction()` for any final write of a job's work.
 - Errors: `EmbeddingUnavailableError` → retry later; `EmbeddingRequestError` → permanent. Never put texts or keys in messages.
 - Exact token counts: `await provider.token_counter()` (fastembed) → `TokenizerCounter`.
 
+### Sparse vectors (TASK-07.04)
+
+`create_sparse_encoder(settings.embeddings)` → `Bm25Encoder` (`app/rag/embeddings/sparse.py`): `encode_documents(texts)` / `encode_query(text)` → `SparseVector`. IDF is applied by Qdrant (the collection's `idf` modifier), not by the encoder. Tests use `FakeSparseEncoder`. Changing `sparse_model` or `sparse_language` needs a new `profile_version`.
+
 ### Vector index (TASK-07.03)
 
 `VectorIndex.create(settings)` (`app/rag/index/vector_index.py`) talks to Qdrant's REST API with httpx (no qdrant-client: ADR-027).

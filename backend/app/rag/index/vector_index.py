@@ -30,7 +30,7 @@ import httpx
 
 from app.config.settings import Settings
 from app.core.logging import get_logger
-from app.rag.embeddings.base import Vector
+from app.rag.embeddings.base import SparseVector, Vector
 from app.rag.embeddings.profiles import (
     EmbeddingConfigurationError,
     EmbeddingProfile,
@@ -38,6 +38,8 @@ from app.rag.embeddings.profiles import (
 )
 
 logger = get_logger("cortex.index")
+
+__all__ = ["SparseVector"]  # re-exported: points and queries take it
 
 DENSE = "dense"
 SPARSE = "sparse"
@@ -94,19 +96,6 @@ def _require_scope(scope: object) -> TenantScope:
     if not isinstance(scope, TenantScope):
         raise TenantFilterRequiredError("vector index reads and deletes need a TenantScope")
     return scope
-
-
-@dataclass(frozen=True, slots=True)
-class SparseVector:
-    indices: tuple[int, ...]
-    values: tuple[float, ...]
-
-    def __post_init__(self) -> None:
-        if len(self.indices) != len(self.values):
-            raise ValueError("a sparse vector needs one value per index")
-
-    def to_json(self) -> dict[str, Any]:
-        return {"indices": list(self.indices), "values": list(self.values)}
 
 
 @dataclass(frozen=True, slots=True)
