@@ -696,3 +696,13 @@ Tests build their PDFs with pypdf (`tests/unit/test_pdf_parser.py: make_pdf`); g
 - Every `CleanedBlock` has `offsets.to_original(i)`: the position in the block's original text that cleaned position `i` came from. Use it for citations and highlighting; the map stores segments, not one entry per character.
 - Repeated header/footer: among the top or bottom two lines of at least 60 % of pages and at least 3 pages, digits ignored ("Page 3 of 10" = "Page 4 of 10").
 - Writing tests with special characters: put them in source as `\uXXXX` escapes, never as literal invisible characters (the editor decodes escapes; write them via `chr(92)` in scripts).
+
+### Chunking (TASK-06.05)
+
+`chunk_document(cleaned, document_id=…, embedding_profile=…, chunk_size_tokens=…, chunk_overlap_tokens=…, max_input_tokens=…, counter=…) -> list[Chunk]` (`app/rag/chunking/chunker.py`).
+
+- The **document text** is the cleaned blocks joined by a blank line; `char_start`/`char_end` are positions in it (not in the original file; map through each block's `offsets.to_original` if needed).
+- Cut order: section (consecutive blocks with the same heading path; never crossed) → paragraph (a full chunk backs off to a paragraph end if it stays at least half full) → sentence (the packing unit; a fenced code block is one unit if it fits, else its lines) → word windows → character cuts for a single over-long "word".
+- Size: at most `min(chunk_size_tokens, max_input_tokens - 2)` tokens. Overlap: whole trailing sentences, up to `chunk_overlap_tokens`; the next chunk always moves forward.
+- Tokens are counted by `ApproximateTokenCounter` (overestimates on purpose; ADR-024) until Phase 7 brings the model's tokenizer behind the same `TokenCounter` protocol.
+- Ids: `chunk_id(document_id, embedding_profile, index)`; same input → same chunks and ids.

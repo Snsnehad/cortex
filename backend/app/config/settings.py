@@ -113,6 +113,9 @@ class EmbeddingSettings(BaseModel):
     dimensions: int = Field(default=384, gt=0)
     profile_version: int = Field(default=1, ge=1)
     batch_size: int = Field(default=32, ge=1, le=2048)
+    # The model's input limit in tokens (bge-small: 512). Chunks stay below it, leaving
+    # room for the model's own special tokens (TASK-06.05).
+    max_input_tokens: int = Field(default=512, ge=16)
     # Only used by the openai_compatible provider.
     base_url: str | None = None
     api_key: SecretStr | None = None
