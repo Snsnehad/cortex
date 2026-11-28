@@ -186,7 +186,7 @@ Effort is in focused hours. Total MVP ≈ 175 h; at ~6 h/day that is ~30 working
 |---|---|---|---|
 | TASK-06.01 | Parser protocol → `ParsedDocument(pages|sections)`; PDF parser per page; encrypted/empty/scanned detection (`PDF_ENCRYPTED`, `EXTRACTION_EMPTY`) | Tests on fixture PDFs incl. multi-column, encrypted, image-only | 2 |
 | TASK-06.02 | DOCX parser: paragraphs, headings → section path, tables → row text; zip-bomb guard (uncompressed size / ratio limits) | Tests incl. bomb fixture rejected | 1.5 |
-| TASK-06.03 | TXT/MD parser: encoding detection, Markdown heading paths, code blocks kept intact | Tests: UTF-8, UTF-16, cp1252 inputs | 1 |
+| TASK-06.03 | TXT/MD parser: UTF-8 or UTF-16 with BOM (owner's decision 2026-11-28, ADR-023 amendment: no guessed legacy encodings), Markdown heading paths, code blocks kept intact | Tests: UTF-8 (with/without BOM), UTF-16 LE/BE, cp1252 refused | 1 |
 | TASK-06.04 | Cleaner: NFKC, control chars, de-hyphenation across line breaks, whitespace normalisation, repeated header/footer removal; keeps offset map | Unit tests with before/after fixtures | 1.5 |
 | TASK-06.05 | Chunker: structure-aware recursive splitting (section → paragraph → sentence → tokens) with token size/overlap, page_start/page_end from offsets, section_path, deterministic ids | Property tests: concatenation covers all text; every chunk ≤ size; same input ⇒ same chunk ids | 3 |
 | TASK-06.06 | Pipeline stages extract → clean → chunk → replace chunks in one PG transaction; job `stage` + metrics updates | Integration test: upload fixture → chunks in DB with correct pages | 1.5 |

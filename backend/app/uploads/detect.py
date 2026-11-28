@@ -8,8 +8,11 @@ executable is still an executable. Accepted types (API_SPECIFICATION.md):
   ZIP whose ``[Content_Types].xml`` declares the WordprocessingML main document and which
   contains ``word/document.xml``; no macros, no encrypted entries, within zip-bomb limits.
 * **Text** (``text/plain``; ``text/markdown`` when the name ends in ``.md``/``.markdown``):
-  valid UTF-8 (BOM allowed), no NUL and no control characters other than tab, newline,
-  carriage return and form feed.
+  valid UTF-8 (BOM allowed), or UTF-16 that starts with its byte-order mark (what Windows
+  Notepad saves as "Unicode"); no NUL and no control characters other than tab, newline,
+  carriage return and form feed. UTF-16 without a BOM and legacy 8-bit encodings
+  (Windows-1252 …) are refused: they can only be guessed, and a guess would let binary
+  files through as "text" (decision of 2026-11-28, ADR-023).
 
 Everything else is 415 ``UNSUPPORTED_FILE_TYPE``; an empty file is 422 ``FILE_EMPTY``.
 
@@ -53,7 +56,8 @@ _READ_SIZE = 64 * 1024
 class UnsupportedFileTypeError(UnsupportedMediaTypeError):
     default_code = "UNSUPPORTED_FILE_TYPE"
     default_message = (
-        "Unsupported file type. Upload a PDF, a Word document (.docx), or UTF-8 text or Markdown."
+        "Unsupported file type. Upload a PDF, a Word document (.docx), or text or Markdown "
+        "saved as UTF-8 (or UTF-16)."
     )
 
 
@@ -127,9 +131,21 @@ def _check_docx(file: IO[bytes]) -> None:
         raise _unsupported("corrupt_archive") from exc
 
 
+_UTF16_BOMS = (codecs.BOM_UTF16_LE, codecs.BOM_UTF16_BE)
+
+
+def text_encoding(head: bytes) -> str:
+    """The encoding of an accepted text file, from its first bytes (ADR-023, amended):
+    UTF-16 only with its byte-order mark (unambiguous); everything else must be UTF-8 (an
+    optional UTF-8 BOM is removed). Intake and the text parser both use this rule."""
+    return "utf-16" if head[:2] in _UTF16_BOMS else "utf-8-sig"
+
+
 def _check_utf8_text(file: IO[bytes]) -> None:
     file.seek(0)
-    decoder = codecs.getincrementaldecoder("utf-8")("strict")
+    encoding = text_encoding(file.read(2))
+    file.seek(0)
+    decoder = codecs.getincrementaldecoder(encoding)("strict")
     try:
         while chunk := file.read(_READ_SIZE):
             _check_characters(decoder.decode(chunk))

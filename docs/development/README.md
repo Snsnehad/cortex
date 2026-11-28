@@ -525,7 +525,7 @@ finally:
 | declared `Content-Length` > limit + 64 KiB (before reading) | `receive.py` | 413 `FILE_TOO_LARGE` |
 | file bytes > limit (while streaming); whole body > limit + 64 KiB | `receive.py` | 413 `FILE_TOO_LARGE` |
 | empty file | `detect.py` | 422 `FILE_EMPTY` |
-| not PDF / DOCX / UTF-8 text (with a `details.reason`) | `detect.py` | 415 `UNSUPPORTED_FILE_TYPE` |
+| not PDF / DOCX / UTF-8 or UTF-16-with-BOM text (with a `details.reason`) | `detect.py` | 415 `UNSUPPORTED_FILE_TYPE` |
 
 - `upload.filename` is already sanitized for display. It is never used in a path or storage key.
 - `detect_file_type` is synchronous (it may read the whole file for the UTF-8 check): `detect_upload` runs it in a worker thread.
@@ -682,3 +682,9 @@ Tests build their PDFs with pypdf (`tests/unit/test_pdf_parser.py: make_pdf`); g
 - Tables: one line per row, cells joined with " | "; nested tables flattened into their cell.
 - Not extracted: tracked deletions, field codes, headers/footers, footnotes, comments, images.
 - Tests build documents from raw WordprocessingML (`tests/unit/test_docx_parser.py`), including a zip bomb and a memory check with `tracemalloc`.
+
+### Text and Markdown (TASK-06.03)
+
+- Encoding rule (intake and parser share `app.uploads.detect.text_encoding`): UTF-16 only with its byte-order mark; everything else must be UTF-8 (a UTF-8 BOM is fine). Legacy 8-bit encodings are refused at upload (owner's decision, ADR-023 amendment).
+- `PlainTextParser`: one verbatim block (a `#` line is just text).
+- `MarkdownParser`: ATX and setext headings → `heading_path` (the heading line starts its block); fenced code blocks are kept exactly as written and never yield headings; `---` after a blank line is a thematic break.

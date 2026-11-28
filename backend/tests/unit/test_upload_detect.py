@@ -258,3 +258,33 @@ def test_long_name_with_an_absurd_extension_is_cut_plainly() -> None:
 )
 def test_extension_of(name: str, ext: str) -> None:
     assert extension_of(name) == ext
+
+
+# --- UTF-16 (decision 2026-11-28, ADR-023 amended) ----------------------------------------
+
+
+@pytest.mark.parametrize("codec", ["utf-16-le", "utf-16-be"])
+@pytest.mark.parametrize(
+    ("filename", "expected"), [("notes.txt", TEXT_MIME), ("notes.md", MARKDOWN_MIME)]
+)
+def test_utf16_with_its_byte_order_mark_is_text(codec: str, filename: str, expected: str) -> None:
+    data = "﻿# Notes\nCafé, naïve, 日本語\n".encode(codec)
+    assert detect(data, filename) == expected
+
+
+def test_utf16_without_a_byte_order_mark_is_refused() -> None:
+    # Without a BOM it cannot be told apart from binary data: every other byte is NUL.
+    assert rejection("plain words".encode("utf-16-le")) == "binary_content"
+
+
+def test_utf16_with_a_bom_but_broken_content_is_refused() -> None:
+    lone_surrogate = b"\xff\xfe" + b"a\x00" + b"\x00\xd8" + b"b\x00"  # unpaired high surrogate
+    assert rejection(lone_surrogate) == "not_utf8_text"
+
+
+def test_utf16_with_a_bom_still_may_not_hide_control_characters() -> None:
+    assert rejection("﻿ok\x00not ok".encode("utf-16-le")) == "binary_content"
+
+
+def test_legacy_8bit_text_is_still_refused() -> None:
+    assert rejection("Café ü".encode("cp1252"), "notes.txt") == "not_utf8_text"
