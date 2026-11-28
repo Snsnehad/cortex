@@ -688,3 +688,11 @@ Tests build their PDFs with pypdf (`tests/unit/test_pdf_parser.py: make_pdf`); g
 - Encoding rule (intake and parser share `app.uploads.detect.text_encoding`): UTF-16 only with its byte-order mark; everything else must be UTF-8 (a UTF-8 BOM is fine). Legacy 8-bit encodings are refused at upload (owner's decision, ADR-023 amendment).
 - `PlainTextParser`: one verbatim block (a `#` line is just text).
 - `MarkdownParser`: ATX and setext headings → `heading_path` (the heading line starts its block); fenced code blocks are kept exactly as written and never yield headings; `---` after a blank line is a thematic break.
+
+### Cleaning (TASK-06.04)
+
+`clean_document(parsed) -> CleanedDocument` (`app/rag/ingestion/clean.py`), per block in four stages: characters (line endings → `\n`, control/format characters removed, repeated PDF headers/footers deleted) → NFKC per character cluster → rejoin words broken at line ends (letter + `-` + line break + lowercase letter only) → whitespace (collapse runs, one blank line max, keep indentation). Fenced code blocks are left exactly as written.
+
+- Every `CleanedBlock` has `offsets.to_original(i)`: the position in the block's original text that cleaned position `i` came from. Use it for citations and highlighting; the map stores segments, not one entry per character.
+- Repeated header/footer: among the top or bottom two lines of at least 60 % of pages and at least 3 pages, digits ignored ("Page 3 of 10" = "Page 4 of 10").
+- Writing tests with special characters: put them in source as `\uXXXX` escapes, never as literal invisible characters (the editor decodes escapes; write them via `chr(92)` in scripts).
