@@ -11,6 +11,7 @@ Format: short ADRs (context → decision → consequences). All ADRs below were 
 | P-3 | May MEMBERs upload documents, or ADMIN+ only? | MEMBERs may upload; only uploader or ADMIN may delete (ADR-010). |
 | P-4 | Will this live on GitHub? | **Answered 2026-11-26: yes, on your personal GitHub account** (not the work account). Commits use a repo-local personal identity. |
 | P-5 | Can you raise Docker Desktop memory to 6–8 GB? | Yes, before Phase 5. |
+| P-6 | BM25 keyword weights use Qdrant's collection-wide IDF, so organizations influence each other's keyword ranking and scores (ADR-028 known flaw). How to fix? | **Open** (raised 2026-11-29, before Phase 9). |
 
 ---
 
@@ -189,6 +190,7 @@ Format: short ADRs (context → decision → consequences). All ADRs below were 
 * **Decision**: `Bm25Encoder` (`app/rag/embeddings/sparse.py`) uses fastembed's `Qdrant/bm25`: a stopword list and a stemmer, no neural model. Documents get BM25 term-frequency weights (k 1.2, b 0.75, average length 256); queries weight each distinct term 1; the inverse document frequency is left to the collection's `idf` modifier, so it always reflects the live index without re-encoding. Measured: files < 1 MB, +5 MiB loaded on top of fastembed's import (shared with the dense model), 500 long texts in 0.6 s. Language (stopwords and stemmer) is `embeddings.sparse_language` (default English).
 * **Consequences**: Stopword-only text has no sparse vector (stored without one; found by dense search only). Changing the sparse model or language changes stored vectors: bump `embeddings.profile_version` (a new collection), as for the dense model. Non-English documents get English stemming unless the language is changed.
 
+* **Known flaw (found 2026-11-29, TASK-08.05) — IDF is computed across all organizations**: Qdrant's `idf` modifier uses the statistics of the whole collection, and one collection holds every organization's chunks. Demonstrated in a scratch collection: organization A's scores for "vacation days" moved from Vacation 3.392 / Payroll 1.148 to 5.177 / 5.120 after organization B added 50 vacation notes; in the dev collection the order flipped. Consequences: another organization's documents change your keyword ranking, and score changes over time reveal which words occur in other organizations' documents (a low-bandwidth side channel). Dense search and all filtering are unaffected (no foreign chunk is ever returned). Fix pending the owner's decision (P-6).
 ### ADR-029 — Worker memory: 768 MiB with local embedding batches of 4
 * **Status**: Accepted (2026-11-29, TASK-07.05; project owner's decision after the measurements)
 * **Context**: With the embedding model in the worker, the 512 MiB container limit was exceeded: the task process was killed (signal 9) while embedding a 30-page PDF; the message was redelivered and the job recovered by the reconciler, but would have failed the same way every attempt. Docker Desktop has ~2.8 GB in total.
@@ -211,4 +213,5 @@ Format: short ADRs (context → decision → consequences). All ADRs below were 
 * **Status**: Accepted (2026-11-29, TASK-08.02; project owner's decision after the measurements)
 * **Context**: A search embeds the question with the documents' model. Measured in the backend image: the API process holds ~110 MiB; with the model loaded ~347 MiB (loading takes 5.7 s); a question takes 13-29 ms and adds no memory (12 at once: 264 ms, peak 348 MiB).
 * **Decision**: The API builds its embedding provider and vector index at startup but loads nothing: the model loads on the first search (that search waits ~6 s). The API container gets `mem_limit: 512m` and the shared `model_cache` volume (read-only root filesystem). A test in a fresh interpreter proves that building the app imports neither fastembed nor onnxruntime.
+* **Verified (TASK-08.05)** in the container with a real search through the endpoint: API cgroup 139 MiB before, peak 410 MiB after the first search (of 512 MiB); first search 5.2 s, later searches 15-48 ms on the server.
 * **Consequences**: An API nobody searches stays at ~110 MiB; one that has searched holds ~350 MiB. The first search after a restart is slow. Alternatives rejected: loading at startup (always +240 MiB, slower start) and embedding questions in the worker (a broker round trip per search, and search would depend on the worker).

@@ -170,6 +170,12 @@ ISOLATION_CASES: list[IsolationCase] = [
         ok_status=202,
         resource_params=("document_id",),
     ),
+    # --- search (TASK-08.05); a foreign KB id in the body: tests/integration/test_search_api.py
+    IsolationCase(
+        "POST",
+        f"{ORG_PREFIX}/search",
+        body=lambda w: {"query": "handbook", "mode": "both"},
+    ),
 ]
 
 # Routes with no organization in the path, and why that is safe.

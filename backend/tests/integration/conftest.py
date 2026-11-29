@@ -124,6 +124,9 @@ async def clear_all_tables(engine: AsyncEngine) -> None:
         await conn.exec_driver_sql(_CLEAR_ALL_SQL)
 
 
+MODEL_CACHE = Path(__file__).resolve().parents[3] / "model_cache"
+
+
 @pytest.fixture
 def session_factory(db_engine: AsyncEngine) -> async_sessionmaker[AsyncSession]:
     return async_sessionmaker(db_engine, expire_on_commit=False)
@@ -138,6 +141,8 @@ def test_settings(migrated_database_url: str, tmp_path: Path) -> Settings:
     return base.model_copy(
         update={
             "database": base.database.model_copy(update={"name": scratch_name}),
+            # The models from the repository's cache (never downloaded into backend/).
+            "embeddings": base.embeddings.model_copy(update={"cache_dir": str(MODEL_CACHE)}),
             # Vector collections of their own per test (removed by the `indexing` fixture).
             "qdrant": base.qdrant.model_copy(
                 update={"collection_prefix": f"test_{uuid.uuid4().hex[:10]}_"}
@@ -156,6 +161,7 @@ def test_settings(migrated_database_url: str, tmp_path: Path) -> Settings:
                     "login_per_email_per_minute": 10_000,
                     "register_per_ip_per_hour": 10_000,
                     "upload_per_user_per_hour": 10_000,
+                    "search_per_user_per_minute": 10_000,
                 }
             ),
         }
@@ -195,8 +201,12 @@ async def api_app(test_settings: Settings, db_engine: AsyncEngine) -> AsyncItera
     application.state.job_queue.close()
     application.state.job_queue = RecordingJobQueue()  # never the developer's broker
     yield application
+    # What the app's lifespan does on shutdown (ASGITransport does not run the lifespan).
     await application.state.db_engine.dispose()
     await application.state.redis.aclose()
+    await application.state.vector_index.aclose()
+    await application.state.embedder.aclose()
+    await application.state.sparse_encoder.aclose()
 
 
 @pytest.fixture
