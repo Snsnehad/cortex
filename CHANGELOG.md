@@ -13,6 +13,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 - 2026-11-27 — Local storage: temporary files now live in `<root>/.tmp/`, so real document paths stay under Windows' 260-character limit [TASK-04.04].
 
 ### Added
+- 2026-11-29 — Search results come from the database, checked again at the last moment: chunks of documents being deleted or reprocessed, of deleted knowledge bases or of other organizations are never returned, whatever the vector index says [TASK-08.04].
 - 2026-11-29 — Keyword search with BM25 inside the caller's scope: finds identifiers such as invoice numbers that semantic search confuses (10 of 10 vs 4 of 10 in a measured test) [TASK-08.03].
 - 2026-11-29 — Semantic search inside a caller's scope: questions are embedded with the documents' model (loaded on the first search, so an idle API stays small) and matched against the organization's own knowledge bases only; the API container gets a 512 MiB limit [TASK-08.02].
 - 2026-11-29 — Search authorization: every search is limited to the caller's organization and its live knowledge bases, resolved from the database; asking for any knowledge base that is deleted or not the caller's refuses the whole request without revealing which [TASK-08.01].
