@@ -3,7 +3,7 @@
 > Source of truth for **status**. Definitions and completion conditions live in [PROJECT_PLAN.md](PROJECT_PLAN.md).
 > A task is `COMPLETED` only when: implementation finished, relevant tests **executed and passing**, acceptance criteria met, docs updated.
 > Statuses: `NOT_STARTED` · `IN_PROGRESS` · `BLOCKED` · `COMPLETED` · `NEEDS_REVIEW`
-> Last updated: 2026-11-29 (Session 2, after TASK-08.06)
+> Last updated: 2026-11-29 (Session 2, after TASK-09.01)
 
 ## Summary
 
@@ -18,7 +18,7 @@
 | PHASE-06 | Extraction & chunking | COMPLETED | 7 / 7 |
 | PHASE-07 | Embeddings & Qdrant | COMPLETED | 7 / 7 (+1 stretch, not started) |
 | PHASE-08 | Dense & sparse retrieval | COMPLETED | 6 / 6 (08.06 added for P-6) |
-| PHASE-09 | Hybrid & reranking | NOT_STARTED | 0 / 4 |
+| PHASE-09 | Hybrid & reranking | IN_PROGRESS | 1 / 4 |
 | PHASE-10 | RAG & LLM | NOT_STARTED | 0 / 7 |
 | PHASE-11 | Chat & conversations | NOT_STARTED | 0 / 4 (+1 stretch) |
 | PHASE-12 | Frontend | NOT_STARTED | 0 / 12 |
@@ -28,8 +28,8 @@
 | PHASE-16 | Production deployment | NOT_STARTED | 0 / 5 |
 | PHASE-17 | Documentation & portfolio | NOT_STARTED | 0 / 4 |
 
-**Current task:** PHASE-09 — hybrid fusion (RRF of dense and sparse) and reranking.
-**Next task:** see PHASE-09 rows.
+**Current task:** TASK-09.02 — reranker: `Reranker` protocol, cross-encoder (fastembed `TextCrossEncoder`, in a thread, batched), `NoOpReranker`; the model's size and RAM measured first (owner's rule).
+**Next task:** TASK-09.03 (configurable retrieval pipeline).
 
 ## Known blockers
 
@@ -161,7 +161,7 @@ Column key: **Dep** = dependencies · **Files** = created/modified · **Tests** 
 
 | ID | Description | Status | Dep | Files | Tests | Result | Notes / remaining |
 |---|---|---|---|---|---|---|---|
-| TASK-09.01 | Weighted RRF fusion | NOT_STARTED | 08.02, 08.03 | | | | |
+| TASK-09.01 | Weighted RRF fusion | COMPLETED | 08.02, 08.03 | app/rag/retrieval/fusion.py (reciprocal_rank_fusion({name: (hits, weight)}, k, limit) → FusedHit(hit, score, ranks, scores); as_hit() carries the fused score), DECISIONS ADR-013 implementation note | tests/unit/test_fusion.py (213, incl. 200 random-list property cases) | ruff · mypy · pytest 2264 passed, 1 skipped · hand-computed: equal weights (a = 1/61 + 1/62 …), sparse weight 3 with k = 1, k flattening the top (x 0.5 vs y 0.4 at k = 1; y first at k = 60) · weight 0 list ignored · a duplicate within a list dropped and the next chunk moves up · complete ties by id regardless of input order; equal scores: more lists first, then the better best rank even against id order · limit keeps the best · empty input · invalid k / limit / negative weight refused · properties: each chunk once, scores descending and exactly the formula, length min(limit, distinct chunks counted), deterministic · mutations: 16 of 16 killed (2 survivors at first: the best-rank tie test also agreed with id order; which hit is kept was unasserted) | Pure function; not wired into the endpoint yet (TASK-09.03). |
 | TASK-09.02 | Cross-encoder reranker | NOT_STARTED | 08.04 | | | | |
 | TASK-09.03 | Configurable retrieval pipeline | NOT_STARTED | 09.01, 09.02 | | | | |
 | TASK-09.04 | Stage timing + metrics | NOT_STARTED | 09.03 | | | | |

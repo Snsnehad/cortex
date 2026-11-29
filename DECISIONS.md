@@ -95,6 +95,7 @@ Format: short ADRs (context → decision → consequences). All ADRs below were 
 * **Status**: Accepted (2026-11-26)
 * **Decision**: Run dense and sparse queries (Qdrant prefetch or two calls) and fuse in Python with weighted RRF so weights are configurable and the algorithm is visible and unit-tested. Qdrant's built-in fusion is benchmarked as a comparison.
 * **Consequences**: Slightly more data transferred; full control and explainability.
+* **Implementation (2026-11-29, TASK-09.01)**: `reciprocal_rank_fusion` (`app/rag/retrieval/fusion.py`): `score = Σ wᵢ / (k + rankᵢ)` over named lists, ranks 1-based among each list's distinct chunks (a duplicate inside a list is dropped and the rest moves up), a list with weight 0 ignored entirely, ties broken by best rank, then number of lists, then chunk id (fully deterministic). Each fused hit keeps its per-list ranks and original scores (explainability). Qdrant's built-in fusion is not used: it would apply the same per-scope keyword weights only if the query carried them, and the comparison benchmark is left for the retrieval evaluation (TASK-14.03).
 
 ### ADR-014 — Keyset pagination
 * **Status**: Accepted (2026-11-26)

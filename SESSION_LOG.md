@@ -347,6 +347,9 @@ Newest session first. Each entry is the handoff for the next session.
 - **TASK-08.06 COMPLETED**: chunks store their BM25 term ids; the sparse retriever weights query terms with IDF over the search scope from PostgreSQL; the collection drops Qdrant's modifier (profile v2). The decisive test: another organization adds 50 documents, your keyword results stay identical to the last digit. 2051 passed, 1 skipped. Mutations caught that no test made IDF actually change a ranking — test added (13/14, 1 equivalent).
 - Chose to derive N/df at query time from per-chunk term ids rather than keep counters (no drift). The dev v1 collection (throwaway test accounts only) is retired by the profile bump.
 
-**Exact next task:** **PHASE-09**: hybrid fusion (reciprocal rank fusion of the dense and sparse lists, weights from settings `rag.dense_weight` / `rag.sparse_weight`, `rrf_k`), then reranking (cross-encoder, `rag.reranker_model`; measure its size and RAM in the API first, as with every model), per the PROJECT_PLAN rows.
+- TASK-08.06 CI on main: run 46242738946 SUCCESS (2052 passed; migration included).
+- **TASK-09.01 COMPLETED**: `app/rag/retrieval/fusion.py` (weighted RRF, deterministic ties). 2264 passed, 1 skipped (213 new tests incl. 200 property cases); mutations 16/16 after two tests were sharpened (a tie test whose two rules agreed; the kept hit unasserted).
+
+**Exact next task:** **TASK-09.02**: reranker: `Reranker` protocol (`rerank(question, chunks) -> scores`), `CrossEncoderReranker` with fastembed `TextCrossEncoder` (`rag.reranker_model`, default Xenova/ms-marco-MiniLM-L-6-v2), lazy, in a thread, batched; `NoOpReranker`. **First measure the model's download size and the API's RAM with it loaded (true peak, in the backend image) and show the owner the numbers** before wiring it in (the API limit is 512 MiB, currently ~410 MiB peak). Integration test on a fixture: the reranker moves the truly relevant passage up.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
