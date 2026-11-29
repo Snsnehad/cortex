@@ -14,6 +14,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 - 2026-11-27 — Local storage: temporary files now live in `<root>/.tmp/`, so real document paths stay under Windows' 260-character limit [TASK-04.04].
 
 ### Added
+- 2026-11-29 — Reranker (cross-encoder) that re-orders the best search results by reading question and passage together; built and tested but off by default, since it costs ~1 s and ~120 MiB per API process (measured) [TASK-09.02].
 - 2026-11-29 — Hybrid fusion: semantic and keyword results can be combined into one ranking with weighted reciprocal rank fusion (deterministic, each result remembers its rank in each list) [TASK-09.01].
 - 2026-11-29 — Search endpoint `POST /orgs/{org_id}/search` (admins): semantic and keyword results from the organization's own READY documents, with page and section, scores and per-stage timings; rate-limited per user; the question is never logged [TASK-08.05].
 - 2026-11-29 — Search results come from the database, checked again at the last moment: chunks of documents being deleted or reprocessed, of deleted knowledge bases or of other organizations are never returned, whatever the vector index says [TASK-08.04].

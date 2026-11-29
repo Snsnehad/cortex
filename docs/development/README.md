@@ -736,6 +736,7 @@ Use `run.held_transaction()` for any final write of a job's work.
 2. `await DenseRetriever(app.state.embedder, app.state.vector_index).retrieve(scope, question, top_k=settings.rag.top_k_dense)`, and/or `await SparseRetriever(app.state.sparse_encoder, app.state.vector_index).retrieve(scope, question, top_k=settings.rag.top_k_sparse)` (keywords: codes, numbers, names; TASK-08.03).
 
 The endpoint is `POST /orgs/{org_id}/search` (`app/api/v1/search.py`, TASK-08.05).
+Fusion: `reciprocal_rank_fusion` (`app/rag/retrieval/fusion.py`, TASK-09.01). Reranking: `create_reranker(settings)` (`app/rag/retrieval/rerank.py`, TASK-09.02), off by default (ADR-034).
 
 3. `hydrated = await hydrate(session, scope, result.hits)`: text and metadata from PostgreSQL, re-checking organization, KB and READY status (TASK-08.04). Never show index payloads directly.
 

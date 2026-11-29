@@ -350,6 +350,10 @@ Newest session first. Each entry is the handoff for the next session.
 - TASK-08.06 CI on main: run 46242738946 SUCCESS (2052 passed; migration included).
 - **TASK-09.01 COMPLETED**: `app/rag/retrieval/fusion.py` (weighted RRF, deterministic ties). 2264 passed, 1 skipped (213 new tests incl. 200 property cases); mutations 16/16 after two tests were sharpened (a tie test whose two rules agreed; the kept hit unasserted).
 
-**Exact next task:** **TASK-09.02**: reranker: `Reranker` protocol (`rerank(question, chunks) -> scores`), `CrossEncoderReranker` with fastembed `TextCrossEncoder` (`rag.reranker_model`, default Xenova/ms-marco-MiniLM-L-6-v2), lazy, in a thread, batched; `NoOpReranker`. **First measure the model's download size and the API's RAM with it loaded (true peak, in the backend image) and show the owner the numbers** before wiring it in (the API limit is 512 MiB, currently ~410 MiB peak). Integration test on a fixture: the reranker moves the truly relevant passage up.
+- TASK-09.01 CI on main: run 46244118826 SUCCESS (2265 passed).
+- **Owner's decision (2026-11-29, ADR-034)**: reranker built, off by default. Measured first in the backend image: +~120 MiB; 30 full chunks ~10 s / 600-820 MiB; 10 chunks cut to ~250 tokens with 2 threads ~1 s / ~490 MiB.
+- **TASK-09.02 COMPLETED**: `app/rag/retrieval/rerank.py`; 2276 passed, 1 skipped. Mutations 13/13 after two tests were added (arena setting; aclose).
+
+**Exact next task:** **TASK-09.03**: `RetrievalPipeline` with a config (top_k_dense, top_k_sparse, fused_k, rerank enabled + top_n, final_k, min_score, dense/sparse weights, rrf_k), defaults from `settings.rag`, overridable per request: scope → dense and/or sparse → RRF fusion → hydrate → optional rerank of the top_n → min_score / final_k. Wire it into `POST /orgs/{org_id}/search` (a new mode `hybrid` as the default; keep `dense`/`sparse`), the API's reranker on `app.state` (lazy; never loaded unless asked for). Tests for each config path (dense-only, sparse-only, hybrid, ± rerank).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

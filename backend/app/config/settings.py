@@ -183,9 +183,16 @@ class RAGSettings(BaseModel):
     top_k_dense: int = Field(default=40, ge=1, le=200)
     top_k_sparse: int = Field(default=40, ge=1, le=200)
     fused_k: int = Field(default=30, ge=1, le=200)
-    rerank_enabled: bool = True
+    # Cross-encoder reranking (TASK-09.02, ADR-034): off by default (owner's decision) until
+    # the retrieval evaluation (Phase 14) shows it pays off. Measured in the backend image
+    # with everything a search needs loaded: +~120 MiB (API process ~490 MiB peak), ~1 s per
+    # search for 10 candidates cut to ~250 tokens with 2 threads; 30 full chunks: ~10 s and
+    # 600-820 MiB.
+    rerank_enabled: bool = False
     reranker_model: str = "Xenova/ms-marco-MiniLM-L-6-v2"
-    rerank_top_n: int = Field(default=30, ge=1, le=200)
+    rerank_top_n: int = Field(default=10, ge=1, le=200)
+    rerank_max_words: int = Field(default=200, ge=10, le=2000)  # passage cut for reranking
+    rerank_threads: int = Field(default=2, ge=1, le=64)
     final_k: int = Field(default=6, ge=1, le=50)
     dense_weight: float = Field(default=1.0, ge=0.0)
     sparse_weight: float = Field(default=1.0, ge=0.0)
