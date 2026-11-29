@@ -113,7 +113,8 @@ async def test_a_collection_is_created_as_specified(
     assert params["vectors"]["dense"] == {"size": DIMS, "distance": "Cosine"} | {
         k: v for k, v in params["vectors"]["dense"].items() if k not in ("size", "distance")
     }
-    assert params["sparse_vectors"]["sparse"]["modifier"] == "idf"
+    # No Qdrant IDF: it would be computed over every organization (ADR-033).
+    assert params["sparse_vectors"]["sparse"].get("modifier") in (None, "none")
     assert info["config"]["hnsw_config"]["m"] == 0
     assert info["config"]["hnsw_config"]["payload_m"] == 16
     schema = info["payload_schema"]
@@ -142,24 +143,24 @@ async def test_ensuring_twice_or_concurrently_is_harmless(
         (
             {
                 "vectors": {"dense": {"size": 768, "distance": "Cosine"}},
-                "sparse_vectors": {"sparse": {"modifier": "idf"}},
+                "sparse_vectors": {"sparse": {}},
             },
             "holds 768-dimensional",
         ),
         (
             {
                 "vectors": {"dense": {"size": DIMS, "distance": "Dot"}},
-                "sparse_vectors": {"sparse": {"modifier": "idf"}},
+                "sparse_vectors": {"sparse": {}},
             },
             "not Cosine",
         ),
-        ({"vectors": {"dense": {"size": DIMS, "distance": "Cosine"}}}, "IDF modifier"),
+        ({"vectors": {"dense": {"size": DIMS, "distance": "Cosine"}}}, "no 'sparse' vector"),
         (
             {
                 "vectors": {"dense": {"size": DIMS, "distance": "Cosine"}},
-                "sparse_vectors": {"sparse": {}},  # sparse, but without IDF
+                "sparse_vectors": {"sparse": {"modifier": "idf"}},  # collection-wide IDF
             },
-            "IDF modifier",
+            "modifier",
         ),
         ({"vectors": {"size": DIMS, "distance": "Cosine"}}, "no 'dense' vector"),
     ],
@@ -416,7 +417,7 @@ class FakeQdrant:
         if request.method == "GET":
             params = {
                 "vectors": {"dense": {"size": DIMS, "distance": "Cosine"}},
-                "sparse_vectors": {"sparse": {"modifier": "idf"}},
+                "sparse_vectors": {"sparse": {}},
             }
             return httpx.Response(200, json={"result": {"config": {"params": params}}})
         if path.endswith("/points/query"):

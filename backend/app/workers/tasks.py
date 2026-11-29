@@ -12,12 +12,13 @@ import uuid
 from collections.abc import Iterator, Sequence
 from contextlib import aclosing, contextmanager
 from dataclasses import asdict, dataclass
+from datetime import UTC, datetime
 from functools import partial
 from typing import IO, Any
 
 from anyio import to_thread
 from celery import Task, shared_task
-from sqlalchemy import func, select, text, update
+from sqlalchemy import select, text, update
 
 from app.core.logging import get_logger
 from app.models import (
@@ -326,14 +327,19 @@ async def _ingest(run: JobRun) -> dict[str, Any] | None:
     # Finalize, only while the job is still ours: chunks marked indexed, usage recorded.
     # run_job then marks the job SUCCEEDED and the document READY.
     async with run.held_transaction(JobStage.INDEXING) as session:
+        # Each chunk: indexed now, with its BM25 term ids (per-scope IDF, ADR-033). Bulk
+        # update by primary key; the ids are this document's (derived from its id).
+        indexed_at = datetime.now(UTC)
         await session.execute(
-            update(DocumentChunk)
-            .where(
-                DocumentChunk.document_id == claim.document_id,
-                DocumentChunk.organization_id == claim.organization_id,
-                DocumentChunk.embedding_profile == profile.name,
-            )
-            .values(indexed_at=func.now())
+            update(DocumentChunk),
+            [
+                {
+                    "id": point.id,
+                    "indexed_at": indexed_at,
+                    "sparse_term_ids": list(point.sparse.indices) if point.sparse else [],
+                }
+                for point in points
+            ],
         )
         session.add(
             UsageEvent(

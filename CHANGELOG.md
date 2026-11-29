@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Fixed
+- 2026-11-29 — Keyword search no longer depends on other organizations' documents: word rarity (IDF) is now computed over the knowledge bases searched, from the database, instead of over the shared vector collection; existing knowledge bases need a reindex (new embedding profile version 2) [TASK-08.06].
 - 2026-11-29 — The background worker ran out of memory while embedding (killed at 512 MiB); it now gets 768 MiB and embeds in batches of 4, measured at a 482 MiB peak [TASK-07.05].
 - 2026-11-28 — A worker that hit its soft time limit while waiting (for the database, storage or text extraction) now stops that job cleanly and records `TIME_LIMIT_EXCEEDED`; before, the half-finished job could resume inside the next task [TASK-06.07].
 - 2026-11-28 — The containerised API now gets the broker address on the compose network (it would have tried to enqueue jobs to itself) [TASK-05.06].

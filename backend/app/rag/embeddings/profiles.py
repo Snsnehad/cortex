@@ -1,7 +1,7 @@
 """Embedding profiles: which vectors belong together (ADR-008, TASK-07.02).
 
 A **profile** names one way of making vectors: model, dimensions and a version number the
-operator bumps whenever vectors would change (``bge-small-en-v1.5__384__v1``). Vectors of
+operator bumps whenever vectors would change (``bge-small-en-v1.5__384__v2``). Vectors of
 different profiles must never be mixed in one index, so:
 
 * every knowledge base is **pinned** to the profile it was created with (stored on the

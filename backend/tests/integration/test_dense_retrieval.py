@@ -306,4 +306,4 @@ async def test_the_api_does_not_load_the_model_until_a_search(api_app: FastAPI) 
     assert isinstance(embedder, FastEmbedProvider)
     assert embedder._model is None
     assert isinstance(api_app.state.vector_index, VectorIndex)
-    assert api_app.state.profiles.active.name == "bge-small-en-v1.5__384__v1"
+    assert api_app.state.profiles.active.name == "bge-small-en-v1.5__384__v2"

@@ -45,7 +45,7 @@ async def test_admin_creates_a_knowledge_base_with_defaults(
 
     assert kb["name"] == "Employee handbook"  # trimmed
     assert kb["description"] == "HR policies"
-    assert kb["embedding_profile"] == "bge-small-en-v1.5__384__v1"
+    assert kb["embedding_profile"] == "bge-small-en-v1.5__384__v2"
     assert (kb["chunk_size_tokens"], kb["chunk_overlap_tokens"]) == (512, 64)
     assert kb["created_by_user_id"] == str(t["admin"].id)
     assert kb["stats"] == {

@@ -14,7 +14,7 @@ from app.models import (
     User,
 )
 
-TEST_EMBEDDING_PROFILE = "bge-small-en-v1.5__384__v1"
+TEST_EMBEDDING_PROFILE = "bge-small-en-v1.5__384__v2"
 
 
 def violated_constraint(exc: IntegrityError) -> str | None:

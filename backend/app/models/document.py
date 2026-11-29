@@ -27,6 +27,7 @@ from sqlalchemy import (
     UniqueConstraint,
     text,
 )
+from sqlalchemy.dialects.postgresql import ARRAY
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
 from app.database.base import Base, TimestampMixin, UUIDPrimaryKeyMixin
@@ -141,6 +142,8 @@ class DocumentChunk(TimestampMixin, Base):
         # Several embedding profiles may coexist for one document during a reindex.
         UniqueConstraint("document_id", "embedding_profile", "chunk_index"),
         Index(None, "organization_id", "knowledge_base_id"),
+        # Which chunks contain a term: per-organization BM25 statistics (TASK-08.06, ADR-033).
+        Index(None, "sparse_term_ids", postgresql_using="gin"),
         CheckConstraint("chunk_index >= 0", name="chunk_index_non_negative"),
         CheckConstraint("token_count > 0", name="token_count_positive"),
         CheckConstraint("char_start >= 0 AND char_end > char_start", name="char_range_valid"),
@@ -167,6 +170,9 @@ class DocumentChunk(TimestampMixin, Base):
     section_path: Mapped[str | None] = mapped_column(String(1000))
     content_hash: Mapped[str] = mapped_column(CHAR(SHA256_HEX_LENGTH))
     indexed_at: Mapped[datetime | None]
+    # The chunk's BM25 term ids (unsigned 32-bit hashes), set when it is indexed. Keyword
+    # IDF is computed from these per search scope, never across organizations (ADR-033).
+    sparse_term_ids: Mapped[list[int] | None] = mapped_column(ARRAY(BigInteger))
 
     document: Mapped[Document] = relationship(back_populates="chunks", lazy="raise")
 

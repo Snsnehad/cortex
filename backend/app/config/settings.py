@@ -114,7 +114,8 @@ class EmbeddingSettings(BaseModel):
     provider: Literal["fastembed", "openai_compatible"] = "fastembed"
     model: str = "BAAI/bge-small-en-v1.5"
     dimensions: int = Field(default=384, gt=0)
-    profile_version: int = Field(default=1, ge=1)
+    # 2: keyword IDF per search scope, collection without Qdrant's idf modifier (TASK-08.06).
+    profile_version: int = Field(default=2, ge=1)
     batch_size: int = Field(default=32, ge=1, le=2048)
     # The model's input limit in tokens (bge-small: 512). Chunks stay below it, leaving
     # room for the model's own special tokens (TASK-06.05).
@@ -147,7 +148,7 @@ class EmbeddingSettings(BaseModel):
 
     @property
     def profile(self) -> str:
-        """Name of the current embedding profile, e.g. ``bge-small-en-v1.5__384__v1``.
+        """Name of the current embedding profile, e.g. ``bge-small-en-v1.5__384__v2``.
 
         Stored on every knowledge base when it is created and fixed afterwards: vectors made
         with different models or dimensions must never be mixed (ADR-008).

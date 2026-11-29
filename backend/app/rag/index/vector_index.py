@@ -9,8 +9,10 @@ without an organization id; anything else is refused before a request is sent
 query can never reach another tenant's points, however close their vectors are.
 
 **Collections.** One per embedding profile (``ProfileRegistry.collection_name``), with a
-dense cosine vector of the profile's size (``dense``) and a sparse vector with the IDF
-modifier (``sparse``, filled by the BM25 encoder, TASK-07.04). Payload indexes on
+dense cosine vector of the profile's size (``dense``) and a sparse vector **without**
+Qdrant's IDF modifier (``sparse``, BM25 term weights, TASK-07.04): Qdrant's IDF would be
+computed over every organization's chunks, so the query carries per-scope IDF weights
+computed from PostgreSQL instead (TASK-08.06, ADR-033). Payload indexes on
 ``organization_id`` (marked as the tenant), ``knowledge_base_id`` and ``document_id``; HNSW
 graphs are built per tenant (``payload_m``) instead of one global graph (``m: 0``), as Qdrant
 recommends for multitenancy: unfiltered searches are never made.
@@ -207,7 +209,7 @@ class VectorIndex:
     def _collection_spec(profile: EmbeddingProfile) -> dict[str, Any]:
         return {
             "vectors": {DENSE: {"size": profile.dimensions, "distance": "Cosine"}},
-            "sparse_vectors": {SPARSE: {"modifier": "idf"}},
+            "sparse_vectors": {SPARSE: {}},  # no modifier: IDF comes with the query
             "hnsw_config": {"payload_m": 16, "m": 0},
         }
 
@@ -237,9 +239,13 @@ class VectorIndex:
                 f"Collection {name!r} uses {dense.get('distance')} distance, not Cosine."
             )
         sparse = (params.get("sparse_vectors") or {}).get(SPARSE)
-        if not isinstance(sparse, dict) or sparse.get("modifier") != "idf":
+        if not isinstance(sparse, dict):
+            raise EmbeddingConfigurationError(f"Collection {name!r} has no {SPARSE!r} vector.")
+        if sparse.get("modifier") not in (None, "none"):
+            # Qdrant's collection-wide IDF would mix organizations' statistics (ADR-033).
             raise EmbeddingConfigurationError(
-                f"Collection {name!r} has no {SPARSE!r} vector with the IDF modifier."
+                f"Collection {name!r} applies Qdrant's {sparse.get('modifier')!r} modifier to "
+                f"{SPARSE!r}; keyword IDF must come per search scope. Use a new profile version."
             )
 
     # --- points ---------------------------------------------------------------------------

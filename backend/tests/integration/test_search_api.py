@@ -79,9 +79,10 @@ async def index_passage(
         content_hash="0" * 64,
         indexed_at=datetime.now(UTC),
     )
-    await add_all_and_commit(factory, document, chunk)
     [dense] = await app.state.embedder.embed_documents([text])
     [sparse] = await app.state.sparse_encoder.encode_documents([text])
+    chunk.sparse_term_ids = list(sparse.indices)  # keyword weights are per scope (ADR-033)
+    await add_all_and_commit(factory, document, chunk)
     await app.state.vector_index.upsert(
         profile,
         [
@@ -120,7 +121,7 @@ async def test_both_modes_return_the_right_passages_with_everything_shown(
     assert response.status_code == 200, response.text
     body = response.json()
     assert body["mode"] == "both"
-    assert body["embedding_profile"] == "bge-small-en-v1.5__384__v1"
+    assert body["embedding_profile"] == "bge-small-en-v1.5__384__v2"
     assert body["knowledge_base_ids"] == [str(world["kb"].id)]
     assert body["needs_reindex"] == []
     assert filenames(body["dense"])[0] == "payroll.pdf"

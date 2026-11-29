@@ -48,7 +48,7 @@ def test_collection_names_are_readable_safe_and_distinct() -> None:
     registry = ProfileRegistry(settings())
     name = registry.collection_name(registry.active)
 
-    assert re.fullmatch(r"cortex_bge_small_en_v1_5_384_v1_[0-9a-f]{8}", name)
+    assert re.fullmatch(r"cortex_bge_small_en_v1_5_384_v2_[0-9a-f]{8}", name)
     assert re.fullmatch(r"[a-z0-9_]+", name)
     assert name == registry.collection_name(registry.active)  # stable
     # Names that slug alike still get different collections.
@@ -56,8 +56,8 @@ def test_collection_names_are_readable_safe_and_distinct() -> None:
     b = EmbeddingProfile("model_a__8__v1", "fastembed", "m", 8, 1).collection_name("p_")
     assert a != b
     # A new version is a new collection.
-    v2 = ProfileRegistry(settings(profile_version=2)).active
-    assert registry.collection_name(v2) != name
+    v3 = ProfileRegistry(settings(profile_version=3)).active
+    assert registry.collection_name(v3) != name
 
 
 # --- pinning --------------------------------------------------------------------------------
@@ -65,18 +65,18 @@ def test_collection_names_are_readable_safe_and_distinct() -> None:
 
 def test_the_active_profile_is_served() -> None:
     registry = ProfileRegistry(settings())
-    assert registry.require("bge-small-en-v1.5__384__v1") is registry.active
+    assert registry.require("bge-small-en-v1.5__384__v2") is registry.active
 
 
 @pytest.mark.parametrize(
-    "pinned", ["bge-small-en-v1.5__384__v2", "text-embedding-3-small__1536__v1", ""]
+    "pinned", ["bge-small-en-v1.5__384__v3", "text-embedding-3-small__1536__v1", ""]
 )
 def test_any_other_profile_is_refused(pinned: str) -> None:
     with pytest.raises(ProfileMismatchError) as caught:
         ProfileRegistry(settings()).require(pinned)
     assert caught.value.code == EMBEDDING_PROFILE_MISMATCH
     assert repr(pinned) in caught.value.message
-    assert "bge-small-en-v1.5__384__v1" in caught.value.message
+    assert "bge-small-en-v1.5__384__v2" in caught.value.message
     assert "reindexed" in caught.value.message
 
 

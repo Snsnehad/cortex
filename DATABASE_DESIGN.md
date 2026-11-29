@@ -89,7 +89,7 @@ Indexes: `ix (user_id)`, `ix (family_id)`. Expired rows purged by a beat task.
 | organization_id | uuid FK organizations ON DELETE CASCADE | |
 | name | varchar(200) NOT NULL | |
 | description | text NULL | |
-| embedding_profile | varchar(120) NOT NULL | e.g. `bge-small-en-v1.5__384__v1`; fixed per KB, changed only via reindex |
+| embedding_profile | varchar(120) NOT NULL | e.g. `bge-small-en-v1.5__384__v2`; fixed per KB, changed only via reindex |
 | chunk_size_tokens | int NOT NULL default 512 CHECK 64..2048 | |
 | chunk_overlap_tokens | int NOT NULL default 64 CHECK ≥0 and < chunk_size | |
 | created_by_user_id | uuid FK users ON DELETE SET NULL | |
@@ -140,11 +140,12 @@ Constraints & indexes:
 | section_path | varchar(1000) NULL | heading breadcrumb, e.g. `Chapter 2 > Pricing` |
 | content_hash | char(64) NOT NULL | SHA-256 of text; enables skip-unchanged re-embedding |
 | indexed_at | timestamptz NULL | set after Qdrant upsert succeeds |
+| sparse_term_ids | bigint[] NULL | the chunk's BM25 term ids (unsigned 32-bit hashes), set with `indexed_at`; GIN index. Keyword IDF per search scope is computed from it (TASK-08.06, ADR-033); NULL for chunks indexed before that |
 | created_at / updated_at | timestamptz | |
 
 The `id` has **no default**: it must come from `chunk_id()`. A missing id is refused by the ORM (warning, an error under our policy) and by PostgreSQL (NOT NULL). CHECKs: `chunk_index >= 0`, `token_count > 0`, `char_end > char_start >= 0`, `page_start IS NULL OR (page_start >= 1 AND page_end >= page_start)`.
 
-Indexes: `UNIQUE (document_id, embedding_profile, chunk_index)`, `ix (organization_id, knowledge_base_id)`. Hydration after vector search is `WHERE organization_id = :org AND id = ANY(:ids)` (PK lookup + tenant re-check).
+Indexes: `UNIQUE (document_id, embedding_profile, chunk_index)`, `ix (organization_id, knowledge_base_id)`, GIN `ix (sparse_term_ids)`. Hydration after vector search is `WHERE organization_id = :org AND id = ANY(:ids)` (PK lookup + tenant re-check).
 
 ### processing_jobs
 | Column | Type | Notes |

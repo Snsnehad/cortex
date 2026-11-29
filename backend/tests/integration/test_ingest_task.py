@@ -35,6 +35,7 @@ from app.models import (
 )
 from app.rag.embeddings import EmbeddingRequestError, EmbeddingUnavailableError
 from app.rag.embeddings.local import FastEmbedProvider
+from app.rag.embeddings.sparse import FakeSparseEncoder
 from app.rag.index.services import IndexingServices
 from app.rag.index.vector_index import TenantScope, VectorIndex
 from app.repositories.jobs import JobRepository
@@ -205,6 +206,12 @@ async def test_a_pdf_becomes_chunks_with_correct_pages(
     # Embedded and indexed: one point per chunk, every chunk marked, usage recorded.
     assert job.metrics["points"] == len(chunks)
     assert all(c.indexed_at is not None for c in chunks)
+    # Each chunk keeps its BM25 term ids, the same as in its sparse vector (ADR-033).
+    fake = FakeSparseEncoder()
+    assert [c.sparse_term_ids for c in chunks] == [
+        list(fake.vector(c.text, query=False).indices) for c in chunks
+    ]
+    assert all(c.sparse_term_ids for c in chunks)
     assert await points_of(document) == len(chunks)
     [usage] = await usage_of(session_factory, document)
     assert (usage.event_type, usage.provider, usage.model) == (

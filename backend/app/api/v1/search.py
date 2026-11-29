@@ -56,10 +56,11 @@ async def search(
         dense = SearchResultsOut.from_domain(await hydrate(session, scope, result.hits))
         hydrate_ms += _ms(started)
     if body.mode in ("sparse", "both"):
-        keyword = await SparseRetriever(state.sparse_encoder, state.vector_index).retrieve(
+        keyword = await SparseRetriever(state.sparse_encoder, state.vector_index, session).retrieve(
             scope, body.query, top_k=body.top_k
         )
         timings["sparse_encode"] = round(keyword.encode_ms, 1)
+        timings["sparse_weigh"] = round(keyword.weigh_ms, 1)
         timings["sparse_search"] = round(keyword.search_ms, 1)
         started = time.perf_counter()
         sparse = SearchResultsOut.from_domain(await hydrate(session, scope, keyword.hits))

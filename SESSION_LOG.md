@@ -342,6 +342,11 @@ Newest session first. Each entry is the handoff for the next session.
 - Fixed in tests: the API fixture now closes the vector index client (unclosed sockets appeared once a test searched through the API).
 - **Design flaw found (ADR-028, raised as P-6)**: Qdrant's IDF is computed over the whole shared collection, so organizations influence each other's BM25 ranking and scores (demonstrated in a scratch collection; seen in the dev collection, where my earlier RAM-check documents made "vacation" worthless and ranked Payroll above Vacation). Dense search and filtering are not affected; no foreign chunk can be returned.
 
-**Exact next task:** **owner's decision P-6** (how to make keyword weighting per organization), then PHASE-09 (hybrid fusion + reranking). Options prepared: (A) compute IDF per organization ourselves — keep per-organization document frequencies in PostgreSQL, maintained by ingest/delete, and put the IDF into the query weights; drop Qdrant's `idf` modifier (new profile version, reindex); (B) one Qdrant collection per organization (IDF per tenant for free, but overhead per collection and a different multitenancy model); (C) no IDF at all (plain term frequency; simple, no leak, weaker ranking); (D) accept and document it.
+- TASK-08.05 CI on main: run 46239501866 SUCCESS (2041 passed; Docker image OK).
+- **Owner's decision P-6 (2026-11-29): option A, per-organization IDF** → ADR-033.
+- **TASK-08.06 COMPLETED**: chunks store their BM25 term ids; the sparse retriever weights query terms with IDF over the search scope from PostgreSQL; the collection drops Qdrant's modifier (profile v2). The decisive test: another organization adds 50 documents, your keyword results stay identical to the last digit. 2051 passed, 1 skipped. Mutations caught that no test made IDF actually change a ranking — test added (13/14, 1 equivalent).
+- Chose to derive N/df at query time from per-chunk term ids rather than keep counters (no drift). The dev v1 collection (throwaway test accounts only) is retired by the profile bump.
+
+**Exact next task:** **PHASE-09**: hybrid fusion (reciprocal rank fusion of the dense and sparse lists, weights from settings `rag.dense_weight` / `rag.sparse_weight`, `rrf_k`), then reranking (cross-encoder, `rag.reranker_model`; measure its size and RAM in the API first, as with every model), per the PROJECT_PLAN rows.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

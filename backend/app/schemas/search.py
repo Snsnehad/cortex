@@ -74,5 +74,6 @@ class SearchResponse(BaseModel):
     needs_reindex: list[uuid.UUID]  # left out: built with another embedding model
     dense: SearchResultsOut | None
     sparse: SearchResultsOut | None
-    # scope, dense_embed, dense_search, sparse_encode, sparse_search, hydrate, total
+    # scope, dense_embed, dense_search, sparse_encode, sparse_weigh, sparse_search, hydrate,
+    # total
     timings_ms: dict[str, float]
