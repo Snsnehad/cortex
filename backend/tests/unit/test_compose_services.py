@@ -49,7 +49,7 @@ def test_backend_containers_use_the_compose_network(services: dict[str, Any], na
     assert env["CORTEX_WORKER__BROKER_URL"] == "redis://redis:6379/1"
 
 
-@pytest.mark.parametrize(("name", "limit"), [("worker", "768m"), ("beat", "192m")])
+@pytest.mark.parametrize(("name", "limit"), [("api", "512m"), ("worker", "768m"), ("beat", "192m")])
 def test_background_containers_have_memory_limits(
     services: dict[str, Any], name: str, limit: str
 ) -> None:
@@ -79,14 +79,17 @@ def test_no_health_check_that_polls_a_port_they_do_not_serve(
     assert services[name]["healthcheck"] == {"disable": True}
 
 
-def test_only_the_worker_gets_the_model_cache(services: dict[str, Any]) -> None:
-    """The models go to a volume of their own (TASK-07.05): the root filesystem is read-only
-    and /tmp is memory, so a download anywhere else would fail or use RAM."""
-    worker = services["worker"]
-    assert "model_cache:/data/models" in worker["volumes"]
-    assert "storage_data:/data/storage" in worker["volumes"]  # still has the documents
-    assert worker["environment"]["CORTEX_EMBEDDINGS__CACHE_DIR"] == "/data/models"
-    assert worker["environment"]["HF_HOME"].startswith("/data/models/")
-    assert worker["environment"]["CORTEX_DATABASE__HOST"] == "postgres"  # shared settings kept
-    for name in ("api", "beat"):
-        assert "model_cache:/data/models" not in services[name].get("volumes", [])
+@pytest.mark.parametrize("name", ["api", "worker"])
+def test_the_model_users_get_the_model_cache(services: dict[str, Any], name: str) -> None:
+    """The models go to a volume of their own (TASK-07.05, TASK-08.02): the root filesystem
+    is read-only and /tmp is memory, so a download anywhere else would fail or use RAM."""
+    service = services[name]
+    assert "model_cache:/data/models" in service["volumes"]
+    assert "storage_data:/data/storage" in service["volumes"]  # still has the documents
+    assert service["environment"]["CORTEX_EMBEDDINGS__CACHE_DIR"] == "/data/models"
+    assert service["environment"]["HF_HOME"].startswith("/data/models/")
+    assert service["environment"]["CORTEX_DATABASE__HOST"] == "postgres"  # shared settings
+
+
+def test_beat_does_not_get_the_model_cache(services: dict[str, Any]) -> None:
+    assert "model_cache:/data/models" not in services["beat"].get("volumes", [])

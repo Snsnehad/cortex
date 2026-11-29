@@ -146,6 +146,17 @@ services:
     profiles: ["app"]
     ports:
       - "127.0.0.1:18000:8000"
+    # The query embedding model loads on the first search into its own volume (read-only root
+    # filesystem); measured ~348 MiB peak with it (TASK-08.02), ~110 MiB before.
+    environment:
+      <<: *backend-environment
+      CORTEX_EMBEDDINGS__CACHE_DIR: /data/models
+      HF_HOME: /data/models/huggingface
+      HF_HUB_DISABLE_TELEMETRY: "1"
+    volumes:
+      - storage_data:/data/storage
+      - model_cache:/data/models
+    mem_limit: 512m
     # Health check is defined in the Dockerfile (liveness on /api/v1/health/live).
 
   worker:

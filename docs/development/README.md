@@ -730,6 +730,13 @@ Use `run.held_transaction()` for any final write of a job's work.
 - Errors: `EmbeddingUnavailableError` → retry later; `EmbeddingRequestError` → permanent. Never put texts or keys in messages.
 - Exact token counts: `await provider.token_counter()` (fastembed) → `TokenizerCounter`.
 
+### Search (TASK-08.01, TASK-08.02)
+
+1. `scope = await resolve_search_scope(session, ctx, app.state.profiles, knowledge_base_ids)` (ADR-031): never build a `TenantScope` by hand for a search.
+2. `await DenseRetriever(app.state.embedder, app.state.vector_index).retrieve(scope, question, top_k=settings.rag.top_k_dense)`.
+
+The API loads the query model on the first search (ADR-032); `tests/unit/test_api_imports.py` fails if building the app starts importing the embedding runtime.
+
 ### Index consistency (TASK-07.06)
 
 `cortex.reconcile_index` (beat, hourly) runs `reconcile_index` (`app/workers/consistency.py`): purges points of documents gone from PostgreSQL or FAILED, and re-processes READY documents whose point count differs from their chunk count. Always read Qdrant before PostgreSQL in such checks (see ADR-030). To run it by hand in a worker: `celery -A app.workers.celery_app call cortex.reconcile_index`.

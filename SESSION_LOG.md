@@ -326,6 +326,10 @@ Newest session first. Each entry is the handoff for the next session.
 - **TASK-08.01 COMPLETED**: `app/rag/retrieval/scope.py` (ADR-031). 1965 passed, 1 skipped (31 new tests incl. a random-data property (another organization's knowledge base never appears)). Mutations 13/15, 2 equivalent.
 - Design point: an empty scope can never become a filter (a TenantScope without KB ids would mean the whole organization, deleted KBs included).
 
-**Exact next task:** **TASK-08.02**: dense retriever: `embed_query` in the API process (FastEmbedProvider runs inference in a thread), `VectorIndex.search_dense(profile, scope.tenant, vector, limit=top_k)`, empty scope → no hits. **First measure the API process's RAM with the query model loaded (owner's rule) and show the numbers**: the model is ~340 MB on Linux, so the API container (no limit today) and the dev API would grow; options include lazy loading on the first search and a dedicated limit. Integration test: a known question finds the expected chunk in the top 5 (real model, small fixture corpus).
+- TASK-08.01 CI on main: run 46231288774 SUCCESS (1966 passed; Docker image OK).
+- **Owner's decision (2026-11-29, ADR-032)**: the API loads the query model on the first search; API container 512 MiB. Measured first: 110 → 347 MiB, 5.7 s to load, 13-29 ms per question.
+- **TASK-08.02 COMPLETED**: `app/rag/retrieval/dense.py`; search services on `app.state`. 1991 passed, 1 skipped; 7 known questions → expected passage first. Mutations 11/11 after two tests added (embedding the trimmed question; a fresh-interpreter check that the API imports no embedding runtime).
+
+**Exact next task:** **TASK-08.03**: sparse retriever: `encode_query` with the BM25 encoder (in the API process: tiny, ~5 MiB on top of fastembed's import, which then happens on the first keyword search — measure that the API stays within 512 MiB), `VectorIndex.search_sparse(profile, scope.tenant, vector, limit)`; empty scope or a stopword-only question → no hits. Integration test: keyword-heavy queries (product codes, ticket IDs, rare names) where the sparse retriever finds the passage and dense retrieval ranks it lower.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

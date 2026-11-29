@@ -13,6 +13,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 - 2026-11-27 — Local storage: temporary files now live in `<root>/.tmp/`, so real document paths stay under Windows' 260-character limit [TASK-04.04].
 
 ### Added
+- 2026-11-29 — Semantic search inside a caller's scope: questions are embedded with the documents' model (loaded on the first search, so an idle API stays small) and matched against the organization's own knowledge bases only; the API container gets a 512 MiB limit [TASK-08.02].
 - 2026-11-29 — Search authorization: every search is limited to the caller's organization and its live knowledge bases, resolved from the database; asking for any knowledge base that is deleted or not the caller's refuses the whole request without revealing which [TASK-08.01].
 - 2026-11-29 — Ingestion benchmark (`backend/benchmarks/ingestion.py`) with recorded results: about 1 chunk/s per worker with a ~460 MiB memory peak, embedding taking ~95 % of the time; two ONNX threads give +60 % at no extra memory [TASK-07.07].
 - 2026-11-29 — An hourly check keeps the vector index consistent with the database: vectors of deleted or failed documents are removed, and documents whose vectors are missing or extra are re-processed automatically [TASK-07.06].
