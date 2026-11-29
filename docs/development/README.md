@@ -730,6 +730,10 @@ Use `run.held_transaction()` for any final write of a job's work.
 - Errors: `EmbeddingUnavailableError` → retry later; `EmbeddingRequestError` → permanent. Never put texts or keys in messages.
 - Exact token counts: `await provider.token_counter()` (fastembed) → `TokenizerCounter`.
 
+### Index consistency (TASK-07.06)
+
+`cortex.reconcile_index` (beat, hourly) runs `reconcile_index` (`app/workers/consistency.py`): purges points of documents gone from PostgreSQL or FAILED, and re-processes READY documents whose point count differs from their chunk count. Always read Qdrant before PostgreSQL in such checks (see ADR-030). To run it by hand in a worker: `celery -A app.workers.celery_app call cortex.reconcile_index`.
+
 ### Embedding and indexing in the ingest task (TASK-07.05)
 
 After chunks are stored: stage `EMBEDDING` (dense + BM25 in batches of 64 chunks, lease renewed per batch), stage `INDEXING` (upsert; delete the document's points with `chunk_index` ≥ the new count), then one fenced transaction marks chunks `indexed_at` and records a `DOC_EMBEDDING` usage event; `run_job` marks the job SUCCEEDED and the document READY.

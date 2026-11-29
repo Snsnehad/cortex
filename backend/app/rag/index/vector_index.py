@@ -44,6 +44,7 @@ __all__ = ["SparseVector"]  # re-exported: points and queries take it
 DENSE = "dense"
 SPARSE = "sparse"
 UPSERT_BATCH = 256
+FACET_LIMIT = 100_000  # distinct values per facet request (ids only, so cheap)
 TENANT_FIELD = "organization_id"
 KEYWORD_FIELDS = ("knowledge_base_id", "document_id")
 RETRYABLE_STATUS = frozenset({408, 429, 500, 502, 503, 504})
@@ -300,6 +301,39 @@ class VectorIndex:
         selector = scope.to_filter()
         selector["must"].append({"has_id": [str(i) for i in ids]})
         await self._delete_where(profile, selector)
+
+    async def document_point_counts(
+        self, profile: EmbeddingProfile | str, scope: TenantScope
+    ) -> dict[uuid.UUID, int]:
+        """Points per document inside ``scope`` (one request: Qdrant's facet counts on the
+        indexed ``document_id``). Used to check the index against PostgreSQL."""
+        scope = _require_scope(scope)
+        hits = await self._facet(profile, "document_id", scope.to_filter())
+        return {uuid.UUID(value): count for value, count in hits.items()}
+
+    async def organizations_with_points(self, profile: EmbeddingProfile | str) -> list[uuid.UUID]:
+        """**Maintenance only**: which organizations have any points in the collection (ids
+        only, no content). The one call without a tenant scope: the consistency check needs
+        it to find points of organizations that no longer have documents in PostgreSQL."""
+        hits = await self._facet(profile, TENANT_FIELD, None)
+        return sorted(uuid.UUID(value) for value in hits)
+
+    async def _facet(
+        self, profile: EmbeddingProfile | str, key: str, selector: dict[str, Any] | None
+    ) -> dict[str, int]:
+        body: dict[str, Any] = {"key": key, "limit": FACET_LIMIT, "exact": True}
+        if selector is not None:
+            body["filter"] = selector
+        response = await self._request(
+            "POST", f"collections/{self.collection(profile)}/facet", json=body, ok=(404,)
+        )
+        if response.status_code == 404:
+            return {}
+        hits = self._result(response).get("hits", [])
+        if len(hits) >= FACET_LIMIT:
+            logger.warning("index.facet_truncated", key=key, limit=FACET_LIMIT)
+        # Qdrant keeps listing a value with count 0 after all its points are deleted.
+        return {str(hit["value"]): int(hit["count"]) for hit in hits if int(hit["count"]) > 0}
 
     async def count(self, profile: EmbeddingProfile | str, scope: TenantScope) -> int:
         scope = _require_scope(scope)

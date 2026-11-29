@@ -57,8 +57,10 @@ from app.workers.base import (
     TransientError,
     execute_job_task,
 )
+from app.workers.consistency import IndexReport, reconcile_index
 from app.workers.queue import (
     DELETE_TASK,
+    INDEX_RECONCILE_TASK,
     INGEST_TASK,
     RECONCILE_TASK,
     CeleryJobQueue,
@@ -500,3 +502,21 @@ async def reconcile(context: WorkerContext, queue: JobQueue) -> ReconcileReport:
 @shared_task(bind=True, name=RECONCILE_TASK)
 def reconcile_jobs(self: Task[Any, Any]) -> dict[str, int]:
     return asdict(run_async(reconcile, CeleryJobQueue(self.app)))
+
+
+# --- index consistency (TASK-07.06) -----------------------------------------------------------
+
+
+async def _reconcile_index(context: WorkerContext, queue: JobQueue) -> IndexReport:
+    worker = context.settings.worker
+    return await reconcile_index(
+        context.session_factory,
+        context.indexing,
+        queue,
+        max_organizations=worker.index_reconcile_max_organizations,
+    )
+
+
+@shared_task(bind=True, name=INDEX_RECONCILE_TASK)
+def reconcile_index_task(self: Task[Any, Any]) -> dict[str, int]:
+    return asdict(run_async(_reconcile_index, CeleryJobQueue(self.app)))

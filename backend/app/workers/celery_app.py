@@ -73,7 +73,13 @@ def create_celery(settings: Settings) -> Celery:
                 "task": "cortex.reconcile_jobs",
                 "schedule": float(worker.reconcile_interval_seconds),
                 "options": {"expires": float(worker.reconcile_interval_seconds)},
-            }
+            },
+            # Vector index vs PostgreSQL (TASK-07.06): orphans purged, mismatches re-indexed.
+            "reconcile-index": {
+                "task": "cortex.reconcile_index",
+                "schedule": float(worker.index_reconcile_interval_seconds),
+                "options": {"expires": float(worker.index_reconcile_interval_seconds)},
+            },
         },
     )
     runtime.configure(settings)

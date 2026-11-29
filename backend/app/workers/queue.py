@@ -29,6 +29,7 @@ logger = get_logger("cortex.queue")
 INGEST_TASK = "cortex.ingest_document"
 DELETE_TASK = "cortex.delete_document"
 RECONCILE_TASK = "cortex.reconcile_jobs"
+INDEX_RECONCILE_TASK = "cortex.reconcile_index"
 # Which task processes which kind of job (REINDEX arrives with its task).
 TASK_FOR_JOB_TYPE: dict[JobType, str] = {
     JobType.INGEST: INGEST_TASK,

@@ -249,3 +249,12 @@ def test_the_stranded_work_does_not_resume_in_the_next_task(
         runtime.run_async(first)
     assert runtime.run_async(second) == "second"
     assert resumed == []
+
+
+def test_the_index_consistency_check_is_scheduled_and_its_ticks_expire() -> None:
+    schedule = create_celery(settings(index_reconcile_interval_seconds=900)).conf.beat_schedule
+
+    entry = schedule["reconcile-index"]
+    assert entry["task"] == "cortex.reconcile_index"
+    assert entry["schedule"] == 900.0
+    assert entry["options"]["expires"] == 900.0

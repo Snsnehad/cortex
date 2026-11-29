@@ -244,6 +244,10 @@ class WorkerSettings(BaseModel):
     stale_queued_after_seconds: int = Field(default=600, ge=60)
     stale_retrying_after_seconds: int = Field(default=900, ge=60)
     reconcile_batch_size: int = Field(default=500, ge=1, le=10_000)
+    # Index consistency check (TASK-07.06): how often, and how many organizations per run
+    # (picked at random, so every organization is covered over a few runs).
+    index_reconcile_interval_seconds: int = Field(default=3600, ge=60)
+    index_reconcile_max_organizations: int = Field(default=50, ge=1, le=10_000)
     # How long the API waits for the broker when enqueueing (Redis down → upload still
     # succeeds; the job stays QUEUED for the reconciler).
     enqueue_timeout_seconds: float = Field(default=2.0, gt=0, le=30)

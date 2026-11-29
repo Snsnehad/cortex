@@ -314,6 +314,10 @@ Newest session first. Each entry is the handoff for the next session.
 - **Owner's decision (ADR-029)**: 768 MiB worker, local batch 4. Verified: 30-page PDF READY in 116 s, peak 482 MiB; the killed document recovered on its own and succeeded on attempt 3.
 - Left behind on purpose: two throwaway RAM-check accounts/documents in the local dev DB and the dev collection; the `cortex_model_cache` volume (68 MB). Docker build cache 5.7 GB (1.6 GB reclaimable) — ask before pruning.
 
-**Exact next task:** **TASK-07.06**: consistency reconciler (a beat task or part of the reconciler): per READY document compare PG chunk count with Qdrant point count (by TenantScope document); re-enqueue a reprocess for documents missing points; purge orphan points whose document no longer exists in PG (scan the collection by document id in pages; never without a tenant scope); bounded batches; idempotent. Test: injected orphan and missing points are repaired.
+- TASK-07.05 CI on main: run 46176603796 SUCCESS (1911 passed; Docker image OK).
+- **TASK-07.06 COMPLETED**: `app/workers/consistency.py` + `cortex.reconcile_index` beat task (ADR-030). 1930 passed, 1 skipped (20 integration tests against the real Qdrant); mutations all killed but one equivalent.
+- Found: Qdrant facets keep values with count 0 after deletion (verified on a scratch collection, now filtered). Two weak tests of mine fixed (shared point ids across orgs; an org never checked).
+
+**Exact next task:** **TASK-07.07**: ingestion benchmark: a script (scripts/ or backend/benchmarks/) that runs extract → clean → chunk (exact tokenizer) → embed (local model, batch 4, 1 thread) → BM25 on generated documents of a few sizes, reporting pages/s, chunks/s and time per stage, with peak memory (VmHWM in the container or the process's peak working set on Windows, measured during calls). Run it in the worker container (the production-like setting) and on the host; record results and the hardware in docs/testing/ingestion-benchmark.md. Keep it light: small sizes, no extra containers beyond the worker image already built.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
