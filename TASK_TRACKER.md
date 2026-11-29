@@ -3,7 +3,7 @@
 > Source of truth for **status**. Definitions and completion conditions live in [PROJECT_PLAN.md](PROJECT_PLAN.md).
 > A task is `COMPLETED` only when: implementation finished, relevant tests **executed and passing**, acceptance criteria met, docs updated.
 > Statuses: `NOT_STARTED` · `IN_PROGRESS` · `BLOCKED` · `COMPLETED` · `NEEDS_REVIEW`
-> Last updated: 2026-11-29 (Session 2, after TASK-07.07)
+> Last updated: 2026-11-29 (Session 2, after TASK-08.01)
 
 ## Summary
 
@@ -17,7 +17,7 @@
 | PHASE-05 | Background processing | COMPLETED | 6 / 6 |
 | PHASE-06 | Extraction & chunking | COMPLETED | 7 / 7 |
 | PHASE-07 | Embeddings & Qdrant | COMPLETED | 7 / 7 (+1 stretch, not started) |
-| PHASE-08 | Dense & sparse retrieval | NOT_STARTED | 0 / 5 |
+| PHASE-08 | Dense & sparse retrieval | IN_PROGRESS | 1 / 5 |
 | PHASE-09 | Hybrid & reranking | NOT_STARTED | 0 / 4 |
 | PHASE-10 | RAG & LLM | NOT_STARTED | 0 / 7 |
 | PHASE-11 | Chat & conversations | NOT_STARTED | 0 / 4 (+1 stretch) |
@@ -28,8 +28,8 @@
 | PHASE-16 | Production deployment | NOT_STARTED | 0 / 5 |
 | PHASE-17 | Documentation & portfolio | NOT_STARTED | 0 / 4 |
 
-**Current task:** TASK-08.01 — authorization → mandatory retrieval filter (a caller's organization and readable knowledge bases become the TenantScope of every search).
-**Next task:** TASK-08.02.
+**Current task:** TASK-08.02 — dense retriever: query embedding (in a thread), vector search with the mandatory filter, top-k; the API process loads the query model (RAM measured first).
+**Next task:** TASK-08.03 (sparse retriever).
 
 ## Known blockers
 
@@ -150,7 +150,7 @@ Column key: **Dep** = dependencies · **Files** = created/modified · **Tests** 
 
 | ID | Description | Status | Dep | Files | Tests | Result | Notes / remaining |
 |---|---|---|---|---|---|---|---|
-| TASK-08.01 | Authorization → mandatory filter | NOT_STARTED | 07.03 | | | | |
+| TASK-08.01 | Authorization → mandatory filter | COMPLETED | 07.03 | app/rag/retrieval/scope.py (resolve_search_scope → SearchScope: organization from OrgContext, live KBs on the active profile or exactly those asked for (≤ 50, de-duplicated); all-or-nothing 404 KNOWLEDGE_BASE_NOT_FOUND; 409 EMBEDDING_PROFILE_MISMATCH for a listed KB of another profile; needs_reindex reported; `tenant` = organization + KB ids, refuses an empty scope), DECISIONS ADR-031 | tests/integration/test_search_scope.py (31, incl. 20 random-data cases) | ruff · mypy · pytest 1965 passed, 1 skipped · all live KBs of the caller's organization and none of another's · deleted KBs never searched (implicitly or by id) · random mixes of 3 organizations: the scope is always a subset of the caller's own live KBs, refused only when a foreign id was asked · asked ids: exactly those, in order, duplicates removed · one foreign or unknown id refuses the whole request without naming it · the organization always comes from the caller · other-profile KBs reported, or refused when asked · nothing to search → empty scope whose filter cannot be built · > 50 or an empty list → validation error · ctx.user still usable after (commit, not rollback) · mutations: 13 of 15 killed; 2 equivalent (the query's id filter only limits rows read; re-filtering asked ids after the all-present check) | No HTTP route yet (TASK-08.05 adds the search endpoint and its tenant-isolation registry entries). |
 | TASK-08.02 | Dense retriever | NOT_STARTED | 08.01 | | | | |
 | TASK-08.03 | Sparse retriever | NOT_STARTED | 08.01 | | | | |
 | TASK-08.04 | Hydration from PG | NOT_STARTED | 08.02 | | | | |

@@ -322,6 +322,10 @@ Newest session first. Each entry is the handoff for the next session.
 - **TASK-07.07 COMPLETED; PHASE 7 COMPLETE (M7: documents READY end-to-end)** (TASK-07.08 reindex is a stretch, not started). `backend/benchmarks/ingestion.py` + `docs/testing/ingestion-benchmark.md`: worker image ~1.05 chunks/s, peak ~460 MiB; 2 threads 1.67 chunks/s at the same memory; embedding ~95 % of the time.
 - Kept the default at 1 ONNX thread (the owner's laptop); 2 threads documented as the first knob.
 
-**Exact next task:** **TASK-08.01**: authorization → mandatory retrieval filter: from the caller's OrgContext (and, later, KB permissions) build the `TenantScope` (organization + the knowledge bases asked for, verified to belong to the organization and not deleted) that every search must use; a request naming another organization's KB is refused (404, no existence leak). Tenant-isolation tests (registry in tests/tenant_isolation) for the retrieval entry points. Also measure the API's RAM once it loads the query embedding model (owner's rule).
+- TASK-07.07 CI on main: run 46230350693 SUCCESS (1935 passed; Docker image OK).
+- **TASK-08.01 COMPLETED**: `app/rag/retrieval/scope.py` (ADR-031). 1965 passed, 1 skipped (31 new tests incl. a random-data property (another organization's knowledge base never appears)). Mutations 13/15, 2 equivalent.
+- Design point: an empty scope can never become a filter (a TenantScope without KB ids would mean the whole organization, deleted KBs included).
+
+**Exact next task:** **TASK-08.02**: dense retriever: `embed_query` in the API process (FastEmbedProvider runs inference in a thread), `VectorIndex.search_dense(profile, scope.tenant, vector, limit=top_k)`, empty scope → no hits. **First measure the API process's RAM with the query model loaded (owner's rule) and show the numbers**: the model is ~340 MB on Linux, so the API container (no limit today) and the dev API would grow; options include lazy loading on the first search and a dedicated limit. Integration test: a known question finds the expected chunk in the top 5 (real model, small fixture corpus).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
