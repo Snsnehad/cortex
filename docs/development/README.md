@@ -733,7 +733,7 @@ Use `run.held_transaction()` for any final write of a job's work.
 ### Search (TASK-08.01, TASK-08.02)
 
 1. `scope = await resolve_search_scope(session, ctx, app.state.profiles, knowledge_base_ids)` (ADR-031): never build a `TenantScope` by hand for a search.
-2. `await DenseRetriever(app.state.embedder, app.state.vector_index).retrieve(scope, question, top_k=settings.rag.top_k_dense)`.
+2. `await DenseRetriever(app.state.embedder, app.state.vector_index).retrieve(scope, question, top_k=settings.rag.top_k_dense)`, and/or `await SparseRetriever(app.state.sparse_encoder, app.state.vector_index).retrieve(scope, question, top_k=settings.rag.top_k_sparse)` (keywords: codes, numbers, names; TASK-08.03).
 
 The API loads the query model on the first search (ADR-032); `tests/unit/test_api_imports.py` fails if building the app starts importing the embedding runtime.
 
