@@ -2,6 +2,8 @@
 
 Test strategy and harness (TASK-02.08). Later sections: ingestion benchmark (TASK-07.07), retrieval evaluation (TASK-14.03/14.04), performance results (TASK-14.05).
 
+Ingestion speed and memory: [ingestion-benchmark.md](ingestion-benchmark.md) (TASK-07.07).
+
 ## Running tests
 
 From the repository root (or the equivalent `uv run pytest …` in `backend/`):

@@ -13,6 +13,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 - 2026-11-27 — Local storage: temporary files now live in `<root>/.tmp/`, so real document paths stay under Windows' 260-character limit [TASK-04.04].
 
 ### Added
+- 2026-11-29 — Ingestion benchmark (`backend/benchmarks/ingestion.py`) with recorded results: about 1 chunk/s per worker with a ~460 MiB memory peak, embedding taking ~95 % of the time; two ONNX threads give +60 % at no extra memory [TASK-07.07].
 - 2026-11-29 — An hourly check keeps the vector index consistent with the database: vectors of deleted or failed documents are removed, and documents whose vectors are missing or extra are re-processed automatically [TASK-07.06].
 - 2026-11-29 — Documents are now embedded and indexed: READY means searchable-ready (dense and keyword vectors in Qdrant, chunks marked indexed, embedding usage recorded); reprocessing never leaves stale or duplicate vectors, and deleting a document removes its vectors first. Chunk sizes use the model's exact tokenizer [TASK-07.05].
 - 2026-11-28 — Keyword (sparse) vectors with BM25 for hybrid search: tiny and fast, word importance computed by Qdrant from the live index [TASK-07.04].

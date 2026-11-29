@@ -318,6 +318,10 @@ Newest session first. Each entry is the handoff for the next session.
 - **TASK-07.06 COMPLETED**: `app/workers/consistency.py` + `cortex.reconcile_index` beat task (ADR-030). 1930 passed, 1 skipped (20 integration tests against the real Qdrant); mutations all killed but one equivalent.
 - Found: Qdrant facets keep values with count 0 after deletion (verified on a scratch collection, now filtered). Two weak tests of mine fixed (shared point ids across orgs; an org never checked).
 
-**Exact next task:** **TASK-07.07**: ingestion benchmark: a script (scripts/ or backend/benchmarks/) that runs extract → clean → chunk (exact tokenizer) → embed (local model, batch 4, 1 thread) → BM25 on generated documents of a few sizes, reporting pages/s, chunks/s and time per stage, with peak memory (VmHWM in the container or the process's peak working set on Windows, measured during calls). Run it in the worker container (the production-like setting) and on the host; record results and the hardware in docs/testing/ingestion-benchmark.md. Keep it light: small sizes, no extra containers beyond the worker image already built.
+- TASK-07.06 CI on main: run 46229217868 SUCCESS (1931 passed; Docker image OK).
+- **TASK-07.07 COMPLETED; PHASE 7 COMPLETE (M7: documents READY end-to-end)** (TASK-07.08 reindex is a stretch, not started). `backend/benchmarks/ingestion.py` + `docs/testing/ingestion-benchmark.md`: worker image ~1.05 chunks/s, peak ~460 MiB; 2 threads 1.67 chunks/s at the same memory; embedding ~95 % of the time.
+- Kept the default at 1 ONNX thread (the owner's laptop); 2 threads documented as the first knob.
+
+**Exact next task:** **TASK-08.01**: authorization → mandatory retrieval filter: from the caller's OrgContext (and, later, KB permissions) build the `TenantScope` (organization + the knowledge bases asked for, verified to belong to the organization and not deleted) that every search must use; a request naming another organization's KB is refused (404, no existence leak). Tenant-isolation tests (registry in tests/tenant_isolation) for the retrieval entry points. Also measure the API's RAM once it loads the query embedding model (owner's rule).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

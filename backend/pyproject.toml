@@ -64,6 +64,10 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+"benchmarks/**" = [
+    "T201",     # a benchmark prints its report
+    "S311",     # seeded random text, not security
+]
 "tests/**" = [
     "S101",     # assert is how pytest works
     "S105", "S106",  # hard-coded test passwords/tokens are fine in tests
@@ -71,7 +75,7 @@ select = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "tests"]
+known-first-party = ["app", "tests", "benchmarks"]
 
 [tool.ruff.format]
 quote-style = "double"
@@ -82,7 +86,7 @@ line-ending = "lf"
 # --------------------------------------------------------------------------------------
 [tool.mypy]
 python_version = "3.12"
-files = ["app", "tests", "migrations"]
+files = ["app", "tests", "migrations", "benchmarks"]
 # Generated revision files are reviewed by hand and formatted by ruff, not type-checked.
 exclude = ["migrations/versions/"]
 strict = true
