@@ -277,3 +277,13 @@ Format: short ADRs (context → decision → consequences). All ADRs below were 
   * Outcomes: **no sources** → `NOT_FOUND_ANSWER` without calling the model; **the not-found sentence** (tolerating quotes, case, a missing period) → stored as exactly that sentence, no citations; **otherwise** an answer, flagged `no_valid_citations` when no supplied label is cited. A longer answer that merely contains the sentence is an answer.
   * An empty model reply is `LLMUnavailableError` (a failed generation), never "not found"; the model's own errors propagate (the ask endpoint stores a FAILED message, TASK-11.02).
 * **Consequences**: No fabricated citation can reach the client or the database. Labels keep the prompt's numbering (an answer may cite [S2] without [S1]), so the trace can tie each citation to the context. The not-found answer rate (analytics) counts the honest outcome separately from ungrounded answers.
+
+### ADR-040 — Follow-up condensation: last N messages, delimited, with a safe fallback
+* **Status**: Accepted (2026-12-01, TASK-10.05)
+* **Context**: A follow-up ("and for part-timers?") retrieves nothing useful on its own. Rewriting it costs one extra model call per follow-up, and the history it reads is untrusted (user text and answers quoting documents).
+* **Decision**:
+  * `QuestionCondenser` (`app/rag/generation/condense.py`): no history (first turn) or `rag.condense_history_messages = 0` → the question as asked, no model call. Otherwise the last N user/assistant messages (default 6), oldest first, each capped at `rag.condense_max_chars_per_message` (1000), go to a versioned prompt `condense-v1` (snapshot-tested like `answer-v1`) at temperature 0 with at most `rag.condense_max_tokens` (200).
+  * The history sits in `<conversation>` with one `<turn role=...>` per message; tag look-alikes for turn, conversation and source are neutralised in the history and the question, and citation markers are removed from the history.
+  * The rewrite is cleaned (labels such as "Standalone question:", straight and typographic quotes, line breaks). An empty, overlong (> 2000 characters, the search limit) or not-found rewrite falls back to the question as asked (`condensed = False`); so does a rewrite identical to it. Model errors propagate.
+  * The neutraliser became reusable: `tag_lookalike(*names)` + `neutralize_tags`; `strip_citation_markers` is exported from the citation mapper.
+* **Consequences**: Retrieval gets self-contained questions; the ask endpoint stores the standalone query on the user's message and records the condense call's usage (TASK-11.02, TASK-10.06). A history crafted to steer the rewrite can at worst produce a poor search query, still inside the caller's own scope.

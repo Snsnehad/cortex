@@ -383,6 +383,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-10.04 CI on main: run 46616306761 SUCCESS (2880 passed; Docker image OK).
 
-**Exact next task:** **TASK-10.05**: follow-up question condensation using the last N turns (skipped for the first turn); test with the fake LLM; the standalone query is what retrieval uses and is stored on the message (`messages.standalone_query`).
+- **TASK-10.05 COMPLETED**: `app/rag/generation/condense.py` (`condense-v1`, last 6 messages by default, delimited and neutralised history, a cleaned rewrite with fallback to the question as asked; no model call on the first turn). Snapshot reviewed. 2907 passed, 1 skipped. Mutations 25/26 + 1 redundant line removed.
+
+**Exact next task:** **TASK-10.06**: price table config + usage events for query embedding, condensation and completion; cost calculation with `Decimal`; unit tests for the cost math.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

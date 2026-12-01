@@ -209,6 +209,12 @@ class RAGSettings(BaseModel):
     # else the fused RRF score, or the single retriever's score). None: no threshold.
     min_score: float | None = None
     context_max_tokens: int = Field(default=6000, ge=500)
+    # Follow-up condensation (TASK-10.05): the last N messages (user and assistant) given to
+    # the model to make a follow-up self-contained; 0 switches it off. Each message is cut
+    # to the character cap; the rewrite to the token cap.
+    condense_history_messages: int = Field(default=6, ge=0, le=40)
+    condense_max_chars_per_message: int = Field(default=1000, ge=50, le=20000)
+    condense_max_tokens: int = Field(default=200, ge=16, le=2000)
 
     @model_validator(mode="after")
     def _check_consistency(self) -> Self:

@@ -44,7 +44,16 @@ SEPARATOR = "\n\n"
 # "<" and characters a model may read as one: fullwidth, small form, single angle quotation
 # mark, CJK and mathematical angle brackets.
 _OPENERS = "<\uff1c\ufe64\u2039\u3008\u27e8\u2329"
-_TAG_LOOKALIKE = re.compile(rf"[{_OPENERS}](\s*/?\s*{SOURCE_TAG})", re.IGNORECASE)
+
+
+def tag_lookalike(*tags: str) -> re.Pattern[str]:
+    """Matches the start of an opening or closing tag with any of these names, written with
+    ``<`` or a look-alike bracket, in any case and spacing (for ``neutralize_tags``)."""
+    names = "|".join(re.escape(tag) for tag in tags)
+    return re.compile(rf"[{_OPENERS}](\s*/?\s*(?:{names}))", re.IGNORECASE)
+
+
+_TAG_LOOKALIKE = tag_lookalike(SOURCE_TAG)
 # [S1], [ s 12 ], and the same with fullwidth square or lenticular brackets, and
 # fullwidth S or digits.
 _CITATION_LOOKALIKE = re.compile(
@@ -141,8 +150,12 @@ def render_block(label: str, chunk: RetrievedChunk) -> str:
 
 def neutralize(text: str) -> str:
     """Document text that cannot close its block or forge a citation."""
-    text = _TAG_LOOKALIKE.sub(lambda m: "(" + m.group(1), text)
-    return _CITATION_LOOKALIKE.sub(_as_parenthesised_label, text)
+    return _CITATION_LOOKALIKE.sub(_as_parenthesised_label, neutralize_tags(text, _TAG_LOOKALIKE))
+
+
+def neutralize_tags(text: str, pattern: re.Pattern[str]) -> str:
+    """Replaces the bracket of every tag look-alike ``pattern`` finds with ``(``."""
+    return pattern.sub(lambda m: "(" + m.group(1), text)
 
 
 def header_value(value: str) -> str:

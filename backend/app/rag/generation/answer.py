@@ -123,6 +123,12 @@ def map_citations(text: str, context: BuiltContext) -> MappedAnswer:
     return MappedAnswer(rewritten, AnswerStatus.ANSWERED, list(cited.values()), dropped)
 
 
+def strip_citation_markers(text: str) -> str:
+    """The text without any ``[S#]`` markers (for reuse where labels mean nothing, such as
+    the conversation history given to the question condenser)."""
+    return _MARKER_RUN.sub("", text).strip()
+
+
 def is_not_found(text: str) -> bool:
     def normal(value: str) -> str:
         return value.strip().strip("\"'").strip().rstrip(".").strip().casefold()
