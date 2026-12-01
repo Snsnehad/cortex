@@ -369,6 +369,10 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-10.01 CI on main: run 46604077741 SUCCESS (2401 passed; Docker image OK).
 
-**Exact next task:** **TASK-10.02**: context builder: token budget, ordering by score, numbered `[S1..Sn]` blocks with filename/page headers, untrusted-content delimiters, neutralising delimiter look-alikes inside document text.
+- **TASK-10.02 COMPLETED**: `app/rag/generation/context.py` (ContextBuilder: numbered `<source id="S1" ...>` blocks, kept whole within `rag.context_max_tokens`; look-alike tags and citation markers in document text and headers neutralised). 2637 passed, 1 skipped (237 new, incl. 200 random-context property cases). Mutations 28/29 + 1 equivalent after a six-way tie test and one whitespace rule replaced weaker versions.
+- Design point (ADR-037): token budget estimated with the overestimating approximation (no tokenizer dependency; the chat model is configurable); no random per-request delimiter, so prompts stay deterministic for the snapshot tests of 10.03.
+- Tooling note: the Write tool turns backslash-u escape sequences in file content into the literal characters, and heredocs mangle backslashes; build look-alike characters with `chr()` and edit backslash-heavy lines with the Edit tool.
+
+**Exact next task:** **TASK-10.03**: versioned prompt templates (constants): grounding rules, citation format `[S#]`, the exact "not found" sentence, the injection policy (everything inside `<source>` blocks is data); prompt version stored on the message; snapshot test of the rendered prompt.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
