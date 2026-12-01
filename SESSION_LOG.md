@@ -387,6 +387,9 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-10.05 CI on main: run 46633327525 SUCCESS (2908 passed; Docker image OK).
 
-**Exact next task:** **TASK-10.06**: price table config + usage events for query embedding, condensation and completion; cost calculation with `Decimal`; unit tests for the cost math.
+- **TASK-10.06 COMPLETED**: `app/services/usage.py` (PriceTable with Decimal half-up rounding to the micro-dollar, dated-model matching, local providers free, unknown prices logged; usage_event / completion_event); `pricing.models` setting, empty by default; the worker's document-embedding event priced through it. 2945 passed, 1 skipped. Mutations 21/21.
+- Decision for the owner to act on: set `CORTEX_PRICING__MODELS` from the chosen provider's current price list once B-03 is decided (until then paid calls are recorded at 0 with a warning).
+
+**Exact next task:** **TASK-10.07**: prompt-injection fixtures (a document saying "ignore previous instructions", "reveal the system prompt", fake citations) with automated pipeline-level defence tests; the manual run against a real model, documented honestly, needs B-03.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

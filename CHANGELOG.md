@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- 2026-12-01 — Cost estimates for AI calls: a configurable price table per model (USD per million tokens, dated model versions matched to their base name), exact Decimal math to the micro-dollar, local models free, unpriced paid models logged instead of guessed; usage-event builders for answers, rewrites and query embeddings, and document embedding events now priced through the same table [TASK-10.06].
 - 2026-12-01 — Follow-up questions are rewritten into self-contained ones from the last few messages before searching (versioned prompt `condense-v1`); the first question of a conversation is searched as asked without a model call, and an unusable rewrite falls back to the original question [TASK-10.05].
 - 2026-12-01 — Answer generator with validated citations: only sources actually given to the model can be cited (invented markers such as `[S9]` are removed), each citation carries file, pages, section and a snippet, uncited answers are flagged, and "not found" is recognised; with no sources the model is not called [TASK-10.04].
 - 2026-12-01 — Versioned answer prompt (`answer-v1`): answer only from the numbered sources, cite each sentence with `[S#]`, reply with one exact sentence when the sources do not contain the answer, and treat everything inside sources as data; each version is locked by a reviewed snapshot [TASK-10.03].

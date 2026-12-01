@@ -287,3 +287,13 @@ Format: short ADRs (context → decision → consequences). All ADRs below were 
   * The rewrite is cleaned (labels such as "Standalone question:", straight and typographic quotes, line breaks). An empty, overlong (> 2000 characters, the search limit) or not-found rewrite falls back to the question as asked (`condensed = False`); so does a rewrite identical to it. Model errors propagate.
   * The neutraliser became reusable: `tag_lookalike(*names)` + `neutralize_tags`; `strip_citation_markers` is exported from the citation mapper.
 * **Consequences**: Retrieval gets self-contained questions; the ask endpoint stores the standalone query on the user's message and records the condense call's usage (TASK-11.02, TASK-10.06). A history crafted to steer the rewrite can at worst produce a poor search query, still inside the caller's own scope.
+
+### ADR-041 — Cost estimates: a configured price table, Decimal, empty by default
+* **Status**: Accepted (2026-12-01, TASK-10.06)
+* **Context**: Usage events need an estimated cost per AI call (`usage_events.cost_usd`, `numeric(12,6)`). Provider prices change and differ by model; summing millions of tiny costs must not drift.
+* **Decision**:
+  * `pricing.models` (settings, JSON in the environment): USD per million input and output tokens per model name, as `Decimal`. A reported dated version (`gpt-4o-mini-2024-07-18`) uses the longest configured name it starts with followed by `-`.
+  * `PriceTable.cost` (`app/services/usage.py`): `(input x in_price + output x out_price) / 1,000,000`, rounded **half-up** to the micro-dollar, always six decimals; negative tokens and a cost the column cannot hold are refused. Local providers (`fastembed`, `fake`) cost 0 without a lookup. A paid model without a price is recorded at 0 and logged once per model (`usage.price_unknown`).
+  * The table is **empty by default**: shipping today's prices would silently become wrong. `.env.example` shows the format with example values to replace from the provider's current price list.
+  * `usage_event` builds any event (latency in whole non-negative milliseconds); `completion_event` builds `LLM_COMPLETION` / `QUERY_REWRITE` from a model's reported usage (none reported: 0 tokens and 0 cost, logged `usage.tokens_unknown`). The worker's `DOC_EMBEDDING` event now goes through the same table.
+* **Consequences**: Costs are reproducible from tokens and the configured prices; an unpriced paid model is visible in the logs instead of invented. The ask endpoint (TASK-11.02) records QUERY_EMBEDDING, QUERY_REWRITE and LLM_COMPLETION events with these builders. Query-embedding tokens for the local model are free and only informative.

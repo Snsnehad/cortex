@@ -11,6 +11,7 @@ at startup instead of running with development defaults.
 
 import os
 from collections.abc import Iterator
+from decimal import Decimal
 from enum import StrEnum
 from functools import lru_cache
 from pathlib import Path
@@ -309,6 +310,25 @@ class RateLimitSettings(BaseModel):
     redis_timeout_seconds: float = Field(default=0.5, gt=0, le=5)
 
 
+class ModelPrice(BaseModel):
+    """USD per million tokens, as the provider lists them."""
+
+    input_per_million_usd: Decimal = Field(ge=0)
+    output_per_million_usd: Decimal = Field(default=Decimal(0), ge=0)
+
+
+class PricingSettings(BaseModel):
+    """Prices for cost estimates (TASK-10.06), by model name. A dated version reported by a
+    provider (gpt-4o-mini-2024-07-18) uses its base entry (gpt-4o-mini). Local providers
+    (fastembed, the fake LLM) always cost 0; a paid model missing here is recorded at 0 with
+    a warning. Empty by default: prices change, set the current ones from your provider.
+    In the environment as JSON, e.g.
+    CORTEX_PRICING__MODELS={"gpt-4o-mini": {"input_per_million_usd": "0.15",
+    "output_per_million_usd": "0.60"}}"""
+
+    models: dict[str, ModelPrice] = Field(default_factory=dict)
+
+
 class MetricsSettings(BaseModel):
     """GET /metrics (Prometheus, TASK-09.04). Staging/production require a token."""
 
@@ -347,6 +367,7 @@ class Settings(BaseSettings):
     worker: WorkerSettings = Field(default_factory=WorkerSettings)
     ingestion: IngestionSettings = Field(default_factory=IngestionSettings)
     metrics: MetricsSettings = Field(default_factory=MetricsSettings)
+    pricing: PricingSettings = Field(default_factory=PricingSettings)
 
     @model_validator(mode="before")
     @classmethod

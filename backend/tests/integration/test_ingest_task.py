@@ -11,6 +11,7 @@ import itertools
 import uuid
 from collections.abc import AsyncGenerator, Iterator
 from dataclasses import replace
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
 
@@ -220,6 +221,7 @@ async def test_a_pdf_becomes_chunks_with_correct_pages(
         "fake-hashing",
     )
     assert usage.input_tokens == sum(c.token_count for c in chunks)
+    assert usage.cost_usd == Decimal("0.000000")  # a local model is free (TASK-10.06)
     assert usage.organization_id == world["org"].id
     assert usage.user_id == world["owner"].id  # who uploaded it
 

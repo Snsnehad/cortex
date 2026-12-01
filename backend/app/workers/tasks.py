@@ -28,7 +28,6 @@ from app.models import (
     JobStatus,
     JobType,
     KnowledgeBase,
-    UsageEvent,
     UsageEventType,
 )
 from app.rag.chunking.chunker import Chunk
@@ -50,6 +49,7 @@ from app.rag.ingestion.pipeline import ChunkingOptions
 from app.repositories.chunks import ChunkRepository
 from app.repositories.jobs import JobRepository
 from app.services.jobs import JobService
+from app.services.usage import PriceTable, usage_event
 from app.storage import ObjectNotFoundError, StorageUnavailableError
 from app.workers.base import (
     JobLostError,
@@ -342,14 +342,14 @@ async def _ingest(run: JobRun) -> dict[str, Any] | None:
             ],
         )
         session.add(
-            UsageEvent(
+            usage_event(
+                PriceTable.from_settings(run.config.pricing),
+                event_type=UsageEventType.DOC_EMBEDDING,
                 organization_id=claim.organization_id,
                 user_id=source.uploaded_by_user_id,
-                event_type=UsageEventType.DOC_EMBEDDING,
                 provider=profile.provider,
                 model=indexing.embedder.model,
                 input_tokens=sum(tokens),
-                output_tokens=0,
                 latency_ms=embed_ms,
                 document_id=claim.document_id,
             )
