@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- 2026-12-01 — Language model providers: any OpenAI-compatible chat API (whole or streamed answers, token usage, timeouts and retries; a stream is never restarted once text has been shown) and a scripted fake for tests and local runs without a key, refused in staging/production [TASK-10.01].
 - 2026-12-01 — Search observability: every search returns and logs a trace (time per stage, how many results each stage kept, total), and `GET /metrics` exposes Prometheus histograms per retrieval stage, searches by outcome and hits dropped at hydration; labels never identify an organization, user or question. Staging/production require a metrics token [TASK-09.04].
 
 ### Changed

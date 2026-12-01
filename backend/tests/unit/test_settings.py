@@ -149,6 +149,7 @@ def test_deployed_environment_accepts_safe_configuration(environment: str) -> No
         ),
         pytest.param({"rate_limit": {"enabled": False}}, "rate_limit.enabled", id="rate-limit-off"),
         pytest.param({"metrics": {}}, "metrics.token", id="metrics-without-token"),
+        pytest.param({"llm": {"provider": "fake"}}, "llm.provider", id="fake-llm"),
         pytest.param({"metrics": {"token": "m" * 31}}, "metrics.token", id="short-metrics-token"),
     ],
 )

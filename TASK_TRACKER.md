@@ -3,7 +3,7 @@
 > Source of truth for **status**. Definitions and completion conditions live in [PROJECT_PLAN.md](PROJECT_PLAN.md).
 > A task is `COMPLETED` only when: implementation finished, relevant tests **executed and passing**, acceptance criteria met, docs updated.
 > Statuses: `NOT_STARTED` · `IN_PROGRESS` · `BLOCKED` · `COMPLETED` · `NEEDS_REVIEW`
-> Last updated: 2026-12-01 (Session 2, after TASK-09.04)
+> Last updated: 2026-12-01 (Session 2, after TASK-10.01)
 
 ## Summary
 
@@ -19,7 +19,7 @@
 | PHASE-07 | Embeddings & Qdrant | COMPLETED | 7 / 7 (+1 stretch, not started) |
 | PHASE-08 | Dense & sparse retrieval | COMPLETED | 6 / 6 (08.06 added for P-6) |
 | PHASE-09 | Hybrid & reranking | COMPLETED | 4 / 4 |
-| PHASE-10 | RAG & LLM | NOT_STARTED | 0 / 7 |
+| PHASE-10 | RAG & LLM | IN_PROGRESS | 1 / 7 |
 | PHASE-11 | Chat & conversations | NOT_STARTED | 0 / 4 (+1 stretch) |
 | PHASE-12 | Frontend | NOT_STARTED | 0 / 12 |
 | PHASE-13 | Analytics & monitoring | NOT_STARTED | 0 / 3 (+1 stretch) |
@@ -28,8 +28,8 @@
 | PHASE-16 | Production deployment | NOT_STARTED | 0 / 5 |
 | PHASE-17 | Documentation & portfolio | NOT_STARTED | 0 / 4 |
 
-**Current task:** none (TASK-09.04 completed; Phase 9 complete).
-**Next task:** TASK-10.01 (LLM providers: OpenAI-compatible and a fake; first task of Phase 10).
+**Current task:** none (TASK-10.01 completed).
+**Next task:** TASK-10.02 (context builder: token budget, numbered [S1..Sn] source blocks, untrusted-content delimiters).
 
 ## Known blockers
 
@@ -170,7 +170,7 @@ Column key: **Dep** = dependencies · **Files** = created/modified · **Tests** 
 
 | ID | Description | Status | Dep | Files | Tests | Result | Notes / remaining |
 |---|---|---|---|---|---|---|---|
-| TASK-10.01 | LLM providers (openai-compat, fake) | NOT_STARTED | 01.03 | | | | |
+| TASK-10.01 | LLM providers (openai-compat, fake) | COMPLETED | 01.03 | app/rag/llm/ (base: ChatMessage, Usage, Completion, Delta, LLMProvider, errors, check_request; openai_compatible: complete + SSE stream, retries before the first piece only; fake: scripted FakeLLM; create_llm), app/core/retry.py (backoff shared with the embeddings client), settings llm.provider/max_retries/retry_max_wait_seconds/stream_include_usage + production refuses fake + .env.example, app.state.llm (closed on shutdown), ADR-036 | tests/unit/test_llm_openai_compatible.py (39), tests/unit/test_llm_fake.py (16), test_settings (+1) | ruff · mypy · pytest 2400 passed, 1 skipped · request shape (URL, bearer key or none, model, messages, defaults, per-call options incl. temperature 0) · answer, reported model (fallback to the asked one), usage + total, finish_reason/truncated, null content → "" · 429 with Retry-After waited; timeouts / connection / 500 / 503 retried then unavailable (3 requests, bounded waits); retries off · 400/401/403/404/422 not retried · 6 malformed bodies → request error · timeouts from settings, connect ≤ 10 s · key, question and answer never in logs or errors; llm.completed has tokens and attempts · streams: pieces then the whole answer, role-only and keep-alive lines skipped, usage chunk, stream_options on/off; opening retried (503, refused); a break before text retried, after text not (pieces kept); no [DONE], error event, bad JSON, non-text content; 401 not retried; 502 and repeated breaks exhausted · empty messages and max_tokens < 1 refused before any request · fake: script order (text, function, exception), queue, default, calls recorded, word usage, streams, closed · factory: fake with model, HTTP provider with every setting · mutations: 34 of 35 killed, 1 equivalent (3 survivors at first: max_tokens 0, a chunk after the finish chunk, non-length finish reasons; now tested, max_tokens < 1 refused) | Contract tests use httpx MockTransport instead of respx (no extra dependency). B-03 now blocks only manual runs. |
 | TASK-10.02 | Context builder | NOT_STARTED | 09.03 | | | | |
 | TASK-10.03 | Versioned prompts | NOT_STARTED | 10.02 | | | | |
 | TASK-10.04 | Answer generator + citation mapper | NOT_STARTED | 10.01–10.03 | | | | |

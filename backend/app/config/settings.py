@@ -169,12 +169,20 @@ class EmbeddingSettings(BaseModel):
 
 
 class LLMSettings(BaseModel):
+    # openai_compatible: any /chat/completions API. fake: scripted answers (tests, local runs
+    # without a key; refused in staging/production).
+    provider: Literal["openai_compatible", "fake"] = "openai_compatible"
     base_url: str = "https://api.openai.com/v1"
     api_key: SecretStr | None = None
     model: str = "gpt-4o-mini"
     timeout_seconds: float = Field(default=60.0, gt=0)
     max_output_tokens: int = Field(default=1024, ge=1)
     temperature: float = Field(default=0.1, ge=0.0, le=2.0)
+    max_retries: int = Field(default=2, ge=0, le=10)
+    retry_max_wait_seconds: float = Field(default=20.0, gt=0)
+    # Ask for token usage in streamed answers (stream_options.include_usage); turn off for a
+    # server that rejects the option.
+    stream_include_usage: bool = True
 
 
 class RAGSettings(BaseModel):
@@ -388,6 +396,8 @@ class Settings(BaseSettings):
             problems.append("auth.refresh_cookie_secure must be true")
         if not self.rate_limit.enabled:
             problems.append("rate_limit.enabled must be true")
+        if self.llm.provider == "fake":
+            problems.append("llm.provider must not be 'fake'")
         if self.metrics.enabled and (
             self.metrics.token is None
             or len(self.metrics.token.get_secret_value()) < MIN_JWT_SECRET_LENGTH

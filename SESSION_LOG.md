@@ -364,6 +364,9 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-09.04 CI on main: run 46595221354 SUCCESS (2345 passed; Docker image OK).
 
-**Exact next task:** **TASK-10.01**: LLM providers (OpenAI-compatible and a fake). Blocker B-03 (no LLM endpoint/key) only affects manual runs; the fake covers tests.
+- **TASK-10.01 COMPLETED**: `app/rag/llm/` (LLMProvider, OpenAICompatibleLLM with streaming, FakeLLM, create_llm); retry timing shared with the embeddings client (`app/core/retry.py`); `app.state.llm`; staging/production refuse the fake. 2400 passed, 1 skipped. Mutations 34/35 + 1 equivalent after three gaps were closed (max_tokens 0 now refused; a chunk after the finish chunk; non-length finish reasons).
+- Design point (ADR-036): a stream is retried only before its first piece of text; after that a failure is reported, never silently restarted (the user would see words repeated). No vendor SDK, no respx (httpx MockTransport).
+
+**Exact next task:** **TASK-10.02**: context builder: token budget, ordering by score, numbered `[S1..Sn]` blocks with filename/page headers, untrusted-content delimiters, neutralising delimiter look-alikes inside document text.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

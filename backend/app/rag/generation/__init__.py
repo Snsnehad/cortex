@@ -1,1 +1,2 @@
-"""Context building, versioned prompts, LLM providers, answers and citations."""
+"""Context building, versioned prompts, answers and citations (the LLM providers are in
+``app.rag.llm``)."""

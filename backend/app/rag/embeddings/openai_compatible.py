@@ -21,6 +21,7 @@ import anyio
 import httpx
 
 from app.core.logging import get_logger
+from app.core.retry import RETRYABLE_STATUS, backoff_delay
 from app.rag.embeddings.base import (
     EmbeddingRequestError,
     EmbeddingUnavailableError,
@@ -29,9 +30,6 @@ from app.rag.embeddings.base import (
 )
 
 logger = get_logger("cortex.embeddings")
-
-RETRYABLE_STATUS = frozenset({408, 409, 429, 500, 502, 503, 504})
-BACKOFF_BASE_SECONDS = 0.5
 
 
 class OpenAICompatibleProvider:
@@ -130,27 +128,8 @@ class OpenAICompatibleProvider:
         return check_vectors(vectors, count, self._dimensions)
 
     async def _wait(self, attempt: int, response: httpx.Response | None, *, reason: str) -> None:
-        delay = self._rng.uniform(0, min(self._max_wait, BACKOFF_BASE_SECONDS * 2**attempt))
-        asked = _retry_after(response)
-        if asked is not None:
-            delay = max(delay, min(asked, self._max_wait))
+        delay = backoff_delay(attempt, response, max_wait=self._max_wait, rng=self._rng)
         logger.warning(
             "embeddings.retry", reason=reason, attempt=attempt + 1, wait_seconds=round(delay, 2)
         )
         await self._sleep(delay)
-
-
-def _retry_after(response: httpx.Response | None) -> float | None:
-    """Seconds from a numeric Retry-After header (HTTP dates are rare here: ignored).
-
-    A negative or NaN value needs no special case: the caller takes
-    ``max(backoff, min(value, cap))``, which such a value can never win."""
-    if response is None:
-        return None
-    value = response.headers.get("Retry-After")
-    if value is None:
-        return None
-    try:
-        return float(value)
-    except ValueError:
-        return None

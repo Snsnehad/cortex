@@ -33,6 +33,7 @@ from app.rag.embeddings import create_embedding_provider
 from app.rag.embeddings.profiles import ProfileRegistry
 from app.rag.embeddings.sparse import create_sparse_encoder
 from app.rag.index.vector_index import VectorIndex
+from app.rag.llm import create_llm
 from app.rag.retrieval.rerank import create_reranker
 from app.storage import create_storage
 from app.workers.queue import CeleryJobQueue, create_producer
@@ -56,6 +57,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await app.state.sparse_encoder.aclose()
     await app.state.reranker.aclose()
     await app.state.vector_index.aclose()
+    await app.state.llm.aclose()
     await to_thread.run_sync(app.state.job_queue.close)
     logger.info("app.shutdown", db_pool="disposed", redis="closed", storage="closed")
 
@@ -109,6 +111,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.reranker = create_reranker(settings)  # loaded only if a search reranks
     app.state.vector_index = VectorIndex.create(settings)
     app.state.profiles = ProfileRegistry(settings)
+    # Answers (TASK-10.01): an HTTP client that connects on the first question.
+    app.state.llm = create_llm(settings.llm)
     app.include_router(api_router, prefix=API_V1_PREFIX)
     if settings.metrics.enabled:  # Prometheus (TASK-09.04); a token in staging/production
         app.include_router(metrics_router)
