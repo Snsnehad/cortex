@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- 2026-12-01 — Versioned answer prompt (`answer-v1`): answer only from the numbered sources, cite each sentence with `[S#]`, reply with one exact sentence when the sources do not contain the answer, and treat everything inside sources as data; each version is locked by a reviewed snapshot [TASK-10.03].
 - 2026-12-01 — Context builder for answers: the best retrieved passages become numbered sources `[S1..Sn]` with file, pages and section, kept whole within a token budget; document text, filenames and section titles cannot close their block, open a fake one or forge a citation marker [TASK-10.02].
 - 2026-12-01 — Language model providers: any OpenAI-compatible chat API (whole or streamed answers, token usage, timeouts and retries; a stream is never restarted once text has been shown) and a scripted fake for tests and local runs without a key, refused in staging/production [TASK-10.01].
 - 2026-12-01 — Search observability: every search returns and logs a trace (time per stage, how many results each stage kept, total), and `GET /metrics` exposes Prometheus histograms per retrieval stage, searches by outcome and hits dropped at hydration; labels never identify an organization, user or question. Staging/production require a metrics token [TASK-09.04].
