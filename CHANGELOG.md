@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- 2026-12-01 — Answer generator with validated citations: only sources actually given to the model can be cited (invented markers such as `[S9]` are removed), each citation carries file, pages, section and a snippet, uncited answers are flagged, and "not found" is recognised; with no sources the model is not called [TASK-10.04].
 - 2026-12-01 — Versioned answer prompt (`answer-v1`): answer only from the numbered sources, cite each sentence with `[S#]`, reply with one exact sentence when the sources do not contain the answer, and treat everything inside sources as data; each version is locked by a reviewed snapshot [TASK-10.03].
 - 2026-12-01 — Context builder for answers: the best retrieved passages become numbered sources `[S1..Sn]` with file, pages and section, kept whole within a token budget; document text, filenames and section titles cannot close their block, open a fake one or forge a citation marker [TASK-10.02].
 - 2026-12-01 — Language model providers: any OpenAI-compatible chat API (whole or streamed answers, token usage, timeouts and retries; a stream is never restarted once text has been shown) and a scripted fake for tests and local runs without a key, refused in staging/production [TASK-10.01].

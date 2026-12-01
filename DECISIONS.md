@@ -268,3 +268,12 @@ Format: short ADRs (context → decision → consequences). All ADRs below were 
   * The question is untrusted too: it goes through the context builder's neutralisation (no fake `<source>` block, no citation marker) and its whitespace is collapsed to one line.
   * No sources → no prompt (`ValueError`): the generator answers "not found" without calling the model.
 * **Consequences**: Prompt changes are explicit and reviewable; old messages keep pointing at the text that produced them (the snapshot files are that record). A non-English user gets the not-found sentence in English until the UI translates it.
+
+### ADR-039 — Citations: only supplied labels survive; three answer outcomes
+* **Status**: Accepted (2026-12-01, TASK-10.04)
+* **Context**: A model may cite a source it was never given (hallucinated or planted `[S9]`), group labels (`[S1, S3]`), cite nothing, or say "not found". The client must only ever see citations that point at a real, supplied chunk, and know when an answer is not grounded.
+* **Decision**:
+  * `map_citations` (`app/rag/generation/answer.py`) rewrites every run of adjacent markers (`[S1]`, `[s 2]`, `[S1, S3]`, `[S1; S3]`, `[S9][S1]`) as one unit: supplied labels become `[S1][S3]` (repeats collapse), unsupplied ones are removed from the text and listed in `dropped_markers`, never cited. Each cited label becomes one `Citation` (marker = the label's number, as numbered in the prompt; chunk, document, knowledge base, filename, pages, section, a one-line snippet of at most 300 characters cut at a word boundary, the retrieval score), capped to the `message_citations` columns. Only the markers are rewritten; the model's own words are kept.
+  * Outcomes: **no sources** → `NOT_FOUND_ANSWER` without calling the model; **the not-found sentence** (tolerating quotes, case, a missing period) → stored as exactly that sentence, no citations; **otherwise** an answer, flagged `no_valid_citations` when no supplied label is cited. A longer answer that merely contains the sentence is an answer.
+  * An empty model reply is `LLMUnavailableError` (a failed generation), never "not found"; the model's own errors propagate (the ask endpoint stores a FAILED message, TASK-11.02).
+* **Consequences**: No fabricated citation can reach the client or the database. Labels keep the prompt's numbering (an answer may cite [S2] without [S1]), so the trace can tie each citation to the context. The not-found answer rate (analytics) counts the honest outcome separately from ungrounded answers.
