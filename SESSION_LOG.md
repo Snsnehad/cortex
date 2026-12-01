@@ -381,6 +381,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - **TASK-10.04 COMPLETED**: `app/rag/generation/answer.py` (citation mapper: only supplied labels survive, runs of markers normalised, citations capped to their columns; generator: no sources → not found without a model call, the model's not-found recognised, uncited answers flagged, an empty reply is a failure). 2879 passed, 1 skipped. Mutation testing found a real bug: removing a forged marker glued the next valid one to the word before ("B[S1]"); fixed by rewriting runs of adjacent markers as one unit.
 
+- TASK-10.04 CI on main: run 46616306761 SUCCESS (2880 passed; Docker image OK).
+
 **Exact next task:** **TASK-10.05**: follow-up question condensation using the last N turns (skipped for the first turn); test with the fake LLM; the standalone query is what retrieval uses and is stored on the message (`messages.standalone_query`).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
