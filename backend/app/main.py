@@ -17,6 +17,8 @@ from anyio import to_thread
 from fastapi import FastAPI
 
 from app.api.errors import register_exception_handlers
+from app.api.metrics import METRICS_PATH
+from app.api.metrics import router as metrics_router
 from app.api.v1.router import api_router
 from app.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
@@ -108,8 +110,11 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.vector_index = VectorIndex.create(settings)
     app.state.profiles = ProfileRegistry(settings)
     app.include_router(api_router, prefix=API_V1_PREFIX)
+    if settings.metrics.enabled:  # Prometheus (TASK-09.04); a token in staging/production
+        app.include_router(metrics_router)
     register_exception_handlers(app)
-    app.add_middleware(RequestContextMiddleware, quiet_paths=HEALTH_PATHS)
+    # Health probes and metrics scrapes every few seconds would drown the access log.
+    app.add_middleware(RequestContextMiddleware, quiet_paths=(*HEALTH_PATHS, METRICS_PATH))
 
     logger.info(
         "app.created",

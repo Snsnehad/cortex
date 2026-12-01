@@ -4,7 +4,11 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 
 ## [Unreleased]
 
+### Added
+- 2026-12-01 — Search observability: every search returns and logs a trace (time per stage, how many results each stage kept, total), and `GET /metrics` exposes Prometheus histograms per retrieval stage, searches by outcome and hits dropped at hydration; labels never identify an organization, user or question. Staging/production require a metrics token [TASK-09.04].
+
 ### Changed
+- 2026-12-01 — Search response: `trace` (stages_ms, counts, total_ms) replaces `timings_ms`, `candidates` and `dropped` [TASK-09.04].
 - 2026-12-01 — The search endpoint now runs the full retrieval pipeline and returns one ranked list: `mode` is `hybrid` (default, semantic and keyword results fused), `dense` or `sparse`; every knob (candidates per retriever, fused_k, final_k, min_score, weights, reranking) defaults to the server's settings and can be overridden per request; each hit says how it got there (rank in each list, fused and reranker scores). Replaces the separate `dense` / `sparse` lists, `mode=both` and `top_k`; unknown request fields are now refused. Reranking can be requested only where the server enables it [TASK-09.03].
 
 ### Fixed

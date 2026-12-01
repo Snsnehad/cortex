@@ -359,6 +359,9 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-09.03 CI on main: run 46591675957 SUCCESS (2322 passed; Docker image OK).
 
-**Exact next task:** **TASK-09.04**: stage timing as Prometheus histograms (per stage, per mode) and a trace object for each search (stages, counts, config), without logging the question.
+- **TASK-09.04 COMPLETED; PHASE 9 COMPLETE.** `RetrievalTrace` (stage timings, counts, outcome) returned and logged by every search; Prometheus histograms per stage and per search, searches by outcome, dropped hits; `GET /metrics` with a bearer token, required in staging/production. prometheus-client 0.26 measured: 252 KB, no measurable RAM. Full run 2343 passed, 1 failed: the guard against routes hidden from the schema caught `/metrics` (it was hidden); now listed and classified as not tenant-scoped. Mutations 24/24 after one test was sharpened.
+- Design points (ADR-035): metric labels never carry org, user or question; a refused scope counts as a failed search; requests rejected before retrieval (validation, rate limit, RERANK_DISABLED) are not counted.
+
+**Exact next task:** **TASK-10.01**: LLM providers (OpenAI-compatible and a fake). Blocker B-03 (no LLM endpoint/key) only affects manual runs; the fake covers tests.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

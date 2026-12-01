@@ -295,6 +295,14 @@ class RateLimitSettings(BaseModel):
     redis_timeout_seconds: float = Field(default=0.5, gt=0, le=5)
 
 
+class MetricsSettings(BaseModel):
+    """GET /metrics (Prometheus, TASK-09.04). Staging/production require a token."""
+
+    enabled: bool = True
+    # Scrapers send "Authorization: Bearer <token>". None: no check (local only).
+    token: SecretStr | None = None
+
+
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(
         env_prefix=ENV_PREFIX,
@@ -324,6 +332,7 @@ class Settings(BaseSettings):
     rate_limit: RateLimitSettings = Field(default_factory=RateLimitSettings)
     worker: WorkerSettings = Field(default_factory=WorkerSettings)
     ingestion: IngestionSettings = Field(default_factory=IngestionSettings)
+    metrics: MetricsSettings = Field(default_factory=MetricsSettings)
 
     @model_validator(mode="before")
     @classmethod
@@ -379,6 +388,14 @@ class Settings(BaseSettings):
             problems.append("auth.refresh_cookie_secure must be true")
         if not self.rate_limit.enabled:
             problems.append("rate_limit.enabled must be true")
+        if self.metrics.enabled and (
+            self.metrics.token is None
+            or len(self.metrics.token.get_secret_value()) < MIN_JWT_SECRET_LENGTH
+        ):
+            problems.append(
+                f"metrics.token must be set (at least {MIN_JWT_SECRET_LENGTH} characters) "
+                "while metrics.enabled is true"
+            )
 
         if problems:
             raise ValueError(

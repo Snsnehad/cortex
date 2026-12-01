@@ -19,9 +19,11 @@ limit (measured), so an individual request cannot make the API load it.
 Each result records how it got there (``Provenance``): its rank in each retriever's list,
 the fused score and the reranker's score; the final score is the last of these that
 applied (reranker, else fused, else the single retriever's).
+
+Each run completes a ``RetrievalTrace`` (stage timings and counts, see ``trace.py``) and
+records it in the Prometheus metrics, failed runs included (outcome ``error``).
 """
 
-import time
 import uuid
 from dataclasses import dataclass, field, replace
 from typing import Literal
@@ -39,6 +41,7 @@ from app.rag.retrieval.hydrate import RetrievedChunk, hydrate
 from app.rag.retrieval.rerank import Reranker
 from app.rag.retrieval.scope import SearchScope
 from app.rag.retrieval.sparse import SparseRetriever
+from app.rag.retrieval.trace import Outcome, RetrievalTrace
 
 Mode = Literal["hybrid", "dense", "sparse"]
 MAX_CANDIDATES = 200
@@ -128,13 +131,7 @@ class Provenance:
 class RetrievalResult:
     chunks: list[RetrievedChunk]
     provenance: dict[uuid.UUID, Provenance]
-    dropped: int  # hits PostgreSQL refused (not READY, gone, outside the scope)
-    candidates: int  # chunks after fusion (or the single retriever), before hydration
-    timings_ms: dict[str, float]
-
-
-def _ms(started: float) -> float:
-    return round((time.perf_counter() - started) * 1000, 1)
+    trace: RetrievalTrace  # stage timings and counts (dropped, candidates, ...)
 
 
 class RetrievalPipeline:
@@ -153,9 +150,30 @@ class RetrievalPipeline:
         self._reranker = reranker
         self._session = session
 
-    async def run(self, scope: SearchScope, query: str, config: RetrievalConfig) -> RetrievalResult:
+    async def run(
+        self,
+        scope: SearchScope,
+        query: str,
+        config: RetrievalConfig,
+        trace: RetrievalTrace | None = None,
+    ) -> RetrievalResult:
+        """Retrieves, then completes ``trace`` (a new one if None) and records it in the
+        metrics, also when a stage fails."""
+        trace = trace if trace is not None else RetrievalTrace()
+        try:
+            result = await self._run(scope, query, config, trace)
+        except BaseException:
+            trace.finish(mode=config.mode, rerank=config.rerank, outcome="error")
+            raise
+        outcome: Outcome = "hits" if result.chunks else "no_hits"
+        trace.finish(mode=config.mode, rerank=config.rerank, outcome=outcome)
+        return result
+
+    async def _run(
+        self, scope: SearchScope, query: str, config: RetrievalConfig, trace: RetrievalTrace
+    ) -> RetrievalResult:
         config.check()
-        timings: dict[str, float] = {}
+        counts = trace.counts
         dense_hits: list[Hit] = []
         sparse_hits: list[Hit] = []
         if config.uses_dense:
@@ -163,63 +181,67 @@ class RetrievalPipeline:
                 scope, query, top_k=config.top_k_dense
             )
             dense_hits = dense.hits
-            timings["dense_embed"] = round(dense.embed_ms, 1)
-            timings["dense_search"] = round(dense.search_ms, 1)
+            trace.add("dense_embed", dense.embed_ms)
+            trace.add("dense_search", dense.search_ms)
+            counts["dense_hits"] = len(dense_hits)
         if config.uses_sparse:
             sparse = await SparseRetriever(
                 self._sparse_encoder, self._index, self._session
             ).retrieve(scope, query, top_k=config.top_k_sparse)
             sparse_hits = sparse.hits
-            timings["sparse_encode"] = round(sparse.encode_ms, 1)
-            timings["sparse_weigh"] = round(sparse.weigh_ms, 1)
-            timings["sparse_search"] = round(sparse.search_ms, 1)
+            trace.add("sparse_encode", sparse.encode_ms)
+            trace.add("sparse_weigh", sparse.weigh_ms)
+            trace.add("sparse_search", sparse.search_ms)
+            counts["sparse_hits"] = len(sparse_hits)
 
         provenance: dict[uuid.UUID, Provenance] = {}
-        started = time.perf_counter()
-        if config.mode == "hybrid":
-            fused = reciprocal_rank_fusion(
-                {
-                    "dense": (dense_hits, config.dense_weight),
-                    "sparse": (sparse_hits, config.sparse_weight),
-                },
-                k=config.rrf_k,
-                limit=config.fused_k,
-            )
-            candidates = [f.as_hit() for f in fused]
-            for f in fused:
-                provenance[f.id] = Provenance(
-                    dense_rank=f.ranks.get("dense"),
-                    sparse_rank=f.ranks.get("sparse"),
-                    fused_score=f.score,
+        with trace.stage("fuse"):
+            if config.mode == "hybrid":
+                fused = reciprocal_rank_fusion(
+                    {
+                        "dense": (dense_hits, config.dense_weight),
+                        "sparse": (sparse_hits, config.sparse_weight),
+                    },
+                    k=config.rrf_k,
+                    limit=config.fused_k,
                 )
-        else:
-            candidates = dense_hits if config.mode == "dense" else sparse_hits
-            key = "dense_rank" if config.mode == "dense" else "sparse_rank"
-            for rank, hit in enumerate(candidates, start=1):
-                provenance.setdefault(hit.id, Provenance(**{key: rank}))
-        timings["fuse"] = _ms(started)
+                candidates = [f.as_hit() for f in fused]
+                for f in fused:
+                    provenance[f.id] = Provenance(
+                        dense_rank=f.ranks.get("dense"),
+                        sparse_rank=f.ranks.get("sparse"),
+                        fused_score=f.score,
+                    )
+            else:
+                candidates = dense_hits if config.mode == "dense" else sparse_hits
+                key = "dense_rank" if config.mode == "dense" else "sparse_rank"
+                for rank, hit in enumerate(candidates, start=1):
+                    provenance.setdefault(hit.id, Provenance(**{key: rank}))
+        counts["candidates"] = len(candidates)
 
-        started = time.perf_counter()
-        hydrated = await hydrate(self._session, scope, candidates)
-        timings["hydrate"] = _ms(started)
+        with trace.stage("hydrate"):
+            hydrated = await hydrate(self._session, scope, candidates)
         chunks = hydrated.chunks
+        counts["hydrated"] = len(chunks)
+        counts["dropped"] = hydrated.dropped
 
         if config.rerank and chunks:
-            started = time.perf_counter()
-            chunks = await self._reranker.rerank(query.strip(), chunks[: config.rerank_top_n])
-            timings["rerank"] = _ms(started)
+            with trace.stage("rerank"):
+                chunks = await self._reranker.rerank(query.strip(), chunks[: config.rerank_top_n])
+            counts["reranked"] = len(chunks)
             for chunk in chunks:
                 provenance[chunk.chunk_id] = replace(
                     provenance.get(chunk.chunk_id, Provenance()), rerank_score=chunk.score
                 )
 
         if config.min_score is not None:
-            chunks = [c for c in chunks if c.score >= config.min_score]
+            kept = [c for c in chunks if c.score >= config.min_score]
+            counts["below_min_score"] = len(chunks) - len(kept)
+            chunks = kept
         chunks = chunks[: config.final_k]
+        counts["returned"] = len(chunks)
         return RetrievalResult(
             chunks=chunks,
             provenance={c.chunk_id: provenance.get(c.chunk_id, Provenance()) for c in chunks},
-            dropped=hydrated.dropped,
-            candidates=len(candidates),
-            timings_ms=timings,
+            trace=trace,
         )

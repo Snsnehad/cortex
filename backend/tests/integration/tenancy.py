@@ -191,6 +191,7 @@ NOT_TENANT_SCOPED: dict[tuple[str, str], str] = {
     ("POST", "/api/v1/auth/me/password"): "the caller's own account",
     ("GET", "/api/v1/orgs"): "lists only the caller's own memberships",
     ("POST", "/api/v1/orgs"): "creates a new organization owned by the caller",
+    ("GET", "/metrics"): "aggregate counters with no tenant labels; bearer token when deployed",
 }
 
 

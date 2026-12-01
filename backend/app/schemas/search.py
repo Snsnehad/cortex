@@ -15,6 +15,7 @@ from app.rag.retrieval.pipeline import (
     RetrievalConfig,
 )
 from app.rag.retrieval.scope import MAX_KNOWLEDGE_BASES_PER_SEARCH
+from app.rag.retrieval.trace import RetrievalTrace
 
 Candidates = Annotated[int, Field(ge=1, le=MAX_CANDIDATES)]
 
@@ -127,14 +128,26 @@ class SearchConfigOut(BaseModel):
         )
 
 
+class TraceOut(BaseModel):
+    """What the search did (see app/rag/retrieval/trace.py for the stage and count names)."""
+
+    stages_ms: dict[str, float]  # in pipeline order; stages that did not run are absent
+    counts: dict[str, int]  # candidates, hydrated, dropped, returned, ...
+    total_ms: float
+
+    @classmethod
+    def from_domain(cls, trace: RetrievalTrace) -> "TraceOut":
+        return cls(
+            stages_ms=dict(trace.stages_ms),
+            counts=dict(trace.counts),
+            total_ms=trace.total_ms if trace.total_ms is not None else 0.0,
+        )
+
+
 class SearchResponse(BaseModel):
     embedding_profile: str
     knowledge_base_ids: list[uuid.UUID]  # what was searched
     needs_reindex: list[uuid.UUID]  # left out: built with another embedding model
     config: SearchConfigOut  # the effective configuration (defaults + overrides)
     hits: list[SearchHitOut]
-    candidates: int  # after fusion (or the single retriever), before hydration
-    dropped: int  # hits PostgreSQL refused (document not READY, gone, outside the scope)
-    # scope, dense_embed, dense_search, sparse_encode, sparse_weigh, sparse_search, fuse,
-    # hydrate, rerank (when used), total
-    timings_ms: dict[str, float]
+    trace: TraceOut

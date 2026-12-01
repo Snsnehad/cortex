@@ -138,7 +138,6 @@ async def test_hybrid_search_returns_the_right_passage_with_everything_shown(
     assert body["knowledge_base_ids"] == [str(world["kb"].id)]
     assert body["needs_reindex"] == []
     assert filenames(body)[0] == "payroll.pdf"
-    assert body["candidates"] == 3
     hit = body["hits"][0]
     assert hit["text"] == PASSAGES["payroll"]
     assert (hit["page_start"], hit["page_end"], hit["section_path"]) == (1, 1, "Policies")
@@ -152,7 +151,8 @@ async def test_hybrid_search_returns_the_right_passage_with_everything_shown(
         "rerank_score": None,
     }
     assert hit["score"] == pytest.approx(2 / 61)
-    assert {
+    trace = body["trace"]
+    assert list(trace["stages_ms"]) == [  # in the order they ran
         "scope",
         "dense_embed",
         "dense_search",
@@ -161,8 +161,16 @@ async def test_hybrid_search_returns_the_right_passage_with_everything_shown(
         "sparse_search",
         "fuse",
         "hydrate",
-        "total",
-    } == set(body["timings_ms"])
+    ]
+    assert trace["counts"] == {
+        "dense_hits": 3,
+        "sparse_hits": 2,  # payroll ("salaries", "paid") and vacation ("paid")
+        "candidates": 3,
+        "hydrated": 3,
+        "dropped": 0,
+        "returned": 3,
+    }
+    assert trace["total_ms"] >= sum(trace["stages_ms"].values()) - 1  # rounding
 
 
 async def test_keywords_find_an_invoice_number(api: Api, world: dict[str, Any]) -> None:
@@ -176,7 +184,7 @@ async def test_keywords_find_an_invoice_number(api: Api, world: dict[str, Any]) 
         "fused_score": None,
         "rerank_score": None,
     }
-    assert "dense_embed" not in body["timings_ms"]
+    assert "dense_embed" not in body["trace"]["stages_ms"]
 
 
 async def test_dense_only_with_final_k(api: Api, world: dict[str, Any]) -> None:
@@ -189,7 +197,7 @@ async def test_dense_only_with_final_k(api: Api, world: dict[str, Any]) -> None:
     assert len(body["hits"]) == 2
     assert filenames(body)[0] == "vacation.pdf"
     assert body["hits"][0]["provenance"]["sparse_rank"] is None
-    assert "sparse_encode" not in body["timings_ms"]
+    assert "sparse_encode" not in body["trace"]["stages_ms"]
 
 
 async def test_min_score_leaves_weak_matches_out(api: Api, world: dict[str, Any]) -> None:
@@ -212,7 +220,7 @@ async def test_a_weight_of_zero_searches_keywords_only(api: Api, world: dict[str
     ).json()
 
     assert filenames(body) == ["invoice.pdf"]  # the meaning search would add every passage
-    assert "dense_embed" not in body["timings_ms"]
+    assert "dense_embed" not in body["trace"]["stages_ms"]
 
 
 class ScriptedReranker:
@@ -253,9 +261,9 @@ async def test_reranking_when_the_server_allows_it(
     assert [h["score"] for h in body["hits"]] == [10.0, 9.0]
     assert body["hits"][1]["provenance"]["rerank_score"] == 9.0
     assert body["hits"][1]["provenance"]["fused_score"] is not None
-    assert "rerank" in body["timings_ms"]
+    assert "rerank" in body["trace"]["stages_ms"]
     assert off.json()["config"]["rerank"] is False
-    assert "rerank" not in off.json()["timings_ms"]
+    assert "rerank" not in off.json()["trace"]["stages_ms"]
 
 
 async def test_reranking_is_refused_where_the_server_does_not_allow_it(
@@ -280,7 +288,7 @@ async def test_a_document_being_deleted_is_not_shown(
 
     body = response.json()
     assert "payroll.pdf" not in filenames(body)
-    assert body["dropped"] == 1
+    assert body["trace"]["counts"]["dropped"] == 1
 
 
 async def test_an_organization_with_nothing_to_search_gets_empty_results(
@@ -292,7 +300,11 @@ async def test_an_organization_with_nothing_to_search_gets_empty_results(
 
     assert response.status_code == 200
     body = response.json()
-    assert (body["knowledge_base_ids"], body["hits"], body["candidates"]) == ([], [], 0)
+    assert (body["knowledge_base_ids"], body["hits"], body["trace"]["counts"]["candidates"]) == (
+        [],
+        [],
+        0,
+    )
 
 
 async def test_knowledge_bases_needing_a_reindex_are_named(
@@ -417,3 +429,42 @@ async def test_the_question_is_not_logged(api: Api, world: dict[str, Any]) -> No
         await search(api, world["admin"], world["org"].id, query="CONFIDENTIAL merger code Falcon")
     assert "Falcon" not in str(logs)
     assert any(entry["event"] == "search.done" for entry in logs)
+
+
+# --- metrics (TASK-09.04) -------------------------------------------------------------------
+
+
+async def test_searches_reach_the_metrics_without_identifying_anyone(
+    api: Api, world: dict[str, Any], api_client: Any
+) -> None:
+    await search(api, world["admin"], world["org"].id, query="Kessler catalogues")
+
+    text = (await api_client.get("/metrics")).text
+
+    assert 'cortex_retrieval_stage_seconds_count{mode="hybrid",stage="hydrate"}' in text
+    assert 'cortex_retrieval_stage_seconds_count{mode="hybrid",stage="scope"}' in text
+    assert 'cortex_retrieval_searches_total{mode="hybrid",outcome="hits"}' in text
+    for private in ("Kessler", str(world["org"].id), str(world["kb"].id), str(world["admin"].id)):
+        assert private not in text
+
+
+async def test_a_refused_scope_is_recorded_as_a_failed_search(
+    api: Api, world: dict[str, Any]
+) -> None:
+    from prometheus_client import REGISTRY
+
+    def errors() -> float:
+        labels = {"mode": "sparse", "outcome": "error"}
+        return REGISTRY.get_sample_value("cortex_retrieval_searches_total", labels) or 0.0
+
+    before = errors()
+    response = await search(
+        api,
+        world["admin"],
+        world["org"].id,
+        query="pay",
+        mode="sparse",
+        knowledge_base_ids=[str(uuid.uuid4())],
+    )
+    assert response.status_code == 404
+    assert errors() == before + 1

@@ -8,6 +8,7 @@ from dataclasses import replace
 from typing import Any
 
 import pytest
+from prometheus_client import REGISTRY
 
 from app.config.settings import RAGSettings
 from app.core.errors import ValidationFailedError
@@ -22,6 +23,7 @@ from app.rag.retrieval.pipeline import (
     RetrievalPipeline,
 )
 from app.rag.retrieval.sparse import SparseResult
+from app.rag.retrieval.trace import RetrievalTrace
 
 pytestmark = pytest.mark.anyio
 
@@ -173,15 +175,15 @@ async def test_hybrid_fuses_both_lists_and_says_how_each_hit_got_there(world: Wo
     assert [c.score for c in result.chunks] == [
         prov(result, n).fused_score for n in names(result)
     ]  # the final score is the fused one
-    assert result.candidates == 4
-    assert result.timings_ms == {
+    assert result.trace.counts["candidates"] == 4
+    assert result.trace.stages_ms == {
         "dense_embed": 1.0,
         "dense_search": 2.1,
         "sparse_encode": 3.0,
         "sparse_weigh": 4.0,
         "sparse_search": 5.0,
-        "fuse": result.timings_ms["fuse"],
-        "hydrate": result.timings_ms["hydrate"],
+        "fuse": result.trace.stages_ms["fuse"],
+        "hydrate": result.trace.stages_ms["hydrate"],
     }
 
 
@@ -206,13 +208,13 @@ async def test_a_weight_of_zero_skips_that_retriever(world: World) -> None:
     keywords_only = await run(world, config(dense_weight=0.0))
     assert "dense" not in world.calls
     assert names(keywords_only) == ["B"]
-    assert "dense_embed" not in keywords_only.timings_ms
+    assert "dense_embed" not in keywords_only.trace.stages_ms
 
     world.calls.clear()
     meaning_only = await run(world, config(sparse_weight=0.0))
     assert "sparse" not in world.calls
     assert names(meaning_only) == ["A"]
-    assert "sparse_encode" not in meaning_only.timings_ms
+    assert "sparse_encode" not in meaning_only.trace.stages_ms
 
 
 async def test_fused_k_limits_what_is_hydrated(world: World) -> None:
@@ -221,7 +223,7 @@ async def test_fused_k_limits_what_is_hydrated(world: World) -> None:
     result = await run(world, config(fused_k=3, final_k=3))
 
     assert world.calls["hydrate"] == ["A", "B", "C"]
-    assert result.candidates == 3
+    assert result.trace.counts["candidates"] == 3
 
 
 # --- a single retriever ---------------------------------------------------------------------
@@ -238,7 +240,7 @@ async def test_dense_mode_keeps_the_retrievers_order_and_scores(world: World) ->
     assert names(result) == ["B", "A"]
     assert [c.score for c in result.chunks] == [0.8, 0.6]
     assert prov(result, "A") == expected(dense_rank=2)
-    assert "sparse_search" not in result.timings_ms
+    assert "sparse_search" not in result.trace.stages_ms
 
 
 async def test_sparse_mode_ignores_the_weights(world: World) -> None:
@@ -252,7 +254,7 @@ async def test_sparse_mode_ignores_the_weights(world: World) -> None:
     assert names(result) == ["C", "D"]
     assert [c.score for c in result.chunks] == [9.0, 7.0]
     assert prov(result, "D") == expected(sparse_rank=2)
-    assert result.candidates == 2
+    assert result.trace.counts["candidates"] == 2
 
 
 # --- reranking ------------------------------------------------------------------------------
@@ -270,7 +272,7 @@ async def test_reranking_reorders_only_the_best_candidates(world: World) -> None
     assert names(result) == ["C", "B", "A"]  # D and E were never reranked: left out
     assert [c.score for c in result.chunks] == [4.0, 1.5, -2.0]
     assert prov(result, "C") == expected(dense_rank=3, rerank_score=4.0)
-    assert "rerank" in result.timings_ms
+    assert "rerank" in result.trace.stages_ms
 
 
 async def test_after_fusion_the_reranker_keeps_the_fused_provenance(world: World) -> None:
@@ -293,7 +295,7 @@ async def test_without_reranking_the_reranker_is_never_called(world: World) -> N
     world.dense = [hit("A", 0.9)]
     result = await run(world, config(mode="dense", rerank=False))
     assert "rerank" not in world.calls
-    assert "rerank" not in result.timings_ms
+    assert "rerank" not in result.trace.stages_ms
 
 
 async def test_nothing_left_after_hydration_means_nothing_to_rerank(world: World) -> None:
@@ -301,7 +303,7 @@ async def test_nothing_left_after_hydration_means_nothing_to_rerank(world: World
     world.gone = {"A"}
     result = await run(world, config(mode="dense", rerank=True))
     assert "rerank" not in world.calls
-    assert (result.chunks, result.dropped) == ([], 1)
+    assert (result.chunks, result.trace.counts["dropped"]) == ([], 1)
 
 
 # --- min_score, final_k, dropped ------------------------------------------------------------
@@ -333,7 +335,10 @@ async def test_final_k_and_dropped(world: World) -> None:
     result = await run(world, config(mode="dense", final_k=3))
 
     assert names(result) == ["A", "C", "D"]
-    assert (result.dropped, result.candidates) == (1, 6)  # candidates: before hydration
+    assert (result.trace.counts["dropped"], result.trace.counts["candidates"]) == (
+        1,
+        6,
+    )  # candidates: before hydration
     assert set(result.provenance) == {IDS[n] for n in "ACD"}
 
 
@@ -446,3 +451,112 @@ def test_settings_at_the_limits_are_accepted() -> None:
     RAGSettings(rerank_top_n=30)  # = fused_k
     RAGSettings(rerank_enabled=True, rerank_top_n=6, final_k=6)
     RAGSettings(rerank_enabled=False, rerank_top_n=5, final_k=6)  # only checked when reranking
+
+
+# --- the trace (TASK-09.04) -----------------------------------------------------------------
+
+
+def searches(mode: str, outcome: str) -> float:
+    labels = {"mode": mode, "outcome": outcome}
+    return REGISTRY.get_sample_value("cortex_retrieval_searches_total", labels) or 0.0
+
+
+async def test_the_trace_counts_what_each_stage_kept(world: World) -> None:
+    world.dense = [hit(n, 1.0 - i / 10) for i, n in enumerate("ABCD")]
+    world.sparse = [hit("A", 5.0), hit("E", 4.0)]
+    world.gone = {"B"}
+    world.rerank_scores = {"A": 3.0, "C": 0.5, "D": -1.0, "E": 2.0}
+
+    result = await run(world, config(rerank=True, rerank_top_n=10, final_k=2, min_score=0.0))
+
+    assert result.trace.counts == {
+        "dense_hits": 4,
+        "sparse_hits": 2,
+        "candidates": 5,
+        "hydrated": 4,
+        "dropped": 1,
+        "reranked": 4,  # all that was left, below rerank_top_n (10)
+        "below_min_score": 1,  # D
+        "returned": 2,
+    }
+    assert list(result.trace.stages_ms) == [
+        "dense_embed",
+        "dense_search",
+        "sparse_encode",
+        "sparse_weigh",
+        "sparse_search",
+        "fuse",
+        "hydrate",
+        "rerank",
+    ]
+
+
+async def test_a_single_retriever_counts_only_its_own_hits(world: World) -> None:
+    world.sparse = [hit("A", 5.0)]
+    result = await run(world, config(mode="sparse"))
+    assert result.trace.counts == {
+        "sparse_hits": 1,
+        "candidates": 1,
+        "hydrated": 1,
+        "dropped": 0,
+        "returned": 1,
+    }
+
+
+async def test_the_callers_trace_is_completed_and_recorded(world: World) -> None:
+    world.dense = [hit("A", 0.9)]
+    trace = RetrievalTrace()
+    trace.add("scope", 4.0)
+    before = searches("dense", "hits")
+
+    result = await RetrievalPipeline(
+        embedder=None,  # type: ignore[arg-type]
+        sparse_encoder=None,  # type: ignore[arg-type]
+        index=None,  # type: ignore[arg-type]
+        reranker=ScriptedReranker(world),
+        session=None,  # type: ignore[arg-type]
+    ).run(None, "q", config(mode="dense"), trace)  # type: ignore[arg-type]
+
+    assert result.trace is trace
+    assert next(iter(trace.stages_ms)) == "scope"
+    assert (trace.outcome, trace.total_ms is not None) == ("hits", True)
+    assert searches("dense", "hits") == before + 1
+
+
+async def test_a_search_with_nothing_left_is_recorded_as_no_hits(world: World) -> None:
+    before = searches("sparse", "no_hits")
+    result = await run(world, config(mode="sparse"))
+    assert (result.chunks, result.trace.outcome) == ([], "no_hits")
+    assert searches("sparse", "no_hits") == before + 1
+
+
+async def test_a_failed_search_is_recorded_as_an_error(
+    world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    async def broken(session: Any, scope: Any, hits: Sequence[Hit]) -> Hydrated:
+        raise RuntimeError("database gone")
+
+    monkeypatch.setattr(module, "hydrate", broken)
+    world.dense = [hit("A", 0.9)]
+    trace = RetrievalTrace()
+    before = searches("dense", "error")
+
+    with pytest.raises(RuntimeError):
+        await RetrievalPipeline(
+            embedder=None,  # type: ignore[arg-type]
+            sparse_encoder=None,  # type: ignore[arg-type]
+            index=None,  # type: ignore[arg-type]
+            reranker=ScriptedReranker(world),
+            session=None,  # type: ignore[arg-type]
+        ).run(None, "q", config(mode="dense"), trace)  # type: ignore[arg-type]
+
+    assert trace.outcome == "error"
+    assert "hydrate" in trace.stages_ms  # the time spent before failing
+    assert searches("dense", "error") == before + 1
+
+
+async def test_a_refused_configuration_is_recorded_as_an_error(world: World) -> None:
+    before = searches("hybrid", "error")
+    with pytest.raises(RerankDisabledError):
+        await run(world, config(rerank=True, rerank_allowed=False))
+    assert searches("hybrid", "error") == before + 1

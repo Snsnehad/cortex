@@ -48,6 +48,7 @@ def safe_production_overrides(**changes: Any) -> dict[str, Any]:
         "database": {"password": "a-strong-production-db-password"},
         "storage": {"backend": "s3", "s3_bucket": "cortex-prod-documents"},
         "auth": {"jwt_secret": "p" * 48, "refresh_cookie_secure": True},
+        "metrics": {"token": "m" * 32},
     }
     config.update(changes)
     return config
@@ -147,6 +148,8 @@ def test_deployed_environment_accepts_safe_configuration(environment: str) -> No
             id="insecure-cookie",
         ),
         pytest.param({"rate_limit": {"enabled": False}}, "rate_limit.enabled", id="rate-limit-off"),
+        pytest.param({"metrics": {}}, "metrics.token", id="metrics-without-token"),
+        pytest.param({"metrics": {"token": "m" * 31}}, "metrics.token", id="short-metrics-token"),
     ],
 )
 def test_production_refuses_unsafe_configuration(
@@ -238,3 +241,9 @@ def test_env_example_is_a_valid_development_configuration() -> None:
 
 def test_get_settings_is_cached_per_process() -> None:
     assert get_settings() is get_settings()
+
+
+def test_production_may_switch_metrics_off_instead_of_protecting_them() -> None:
+    settings = make_settings(**safe_production_overrides(metrics={"enabled": False}))
+    assert settings.metrics.enabled is False
+    assert make_settings(**safe_production_overrides()).metrics.enabled is True
