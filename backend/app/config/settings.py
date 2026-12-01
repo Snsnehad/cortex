@@ -197,6 +197,9 @@ class RAGSettings(BaseModel):
     dense_weight: float = Field(default=1.0, ge=0.0)
     sparse_weight: float = Field(default=1.0, ge=0.0)
     rrf_k: int = Field(default=60, ge=1)
+    # Results scoring below this are dropped (the final score: reranker logit when reranked,
+    # else the fused RRF score, or the single retriever's score). None: no threshold.
+    min_score: float | None = None
     context_max_tokens: int = Field(default=6000, ge=500)
 
     @model_validator(mode="after")
@@ -207,6 +210,10 @@ class RAGSettings(BaseModel):
             raise ValueError("rag.dense_weight and rag.sparse_weight cannot both be 0")
         if self.final_k > self.fused_k:
             raise ValueError("rag.final_k cannot exceed rag.fused_k")
+        if self.rerank_top_n > self.fused_k:
+            raise ValueError("rag.rerank_top_n cannot exceed rag.fused_k")
+        if self.rerank_enabled and self.final_k > self.rerank_top_n:
+            raise ValueError("rag.final_k cannot exceed rag.rerank_top_n when reranking")
         return self
 
 

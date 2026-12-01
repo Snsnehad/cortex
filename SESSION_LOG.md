@@ -354,6 +354,9 @@ Newest session first. Each entry is the handoff for the next session.
 - **Owner's decision (2026-11-29, ADR-034)**: reranker built, off by default. Measured first in the backend image: +~120 MiB; 30 full chunks ~10 s / 600-820 MiB; 10 chunks cut to ~250 tokens with 2 threads ~1 s / ~490 MiB.
 - **TASK-09.02 COMPLETED**: `app/rag/retrieval/rerank.py`; 2276 passed, 1 skipped. Mutations 13/13 after two tests were added (arena setting; aclose).
 
-**Exact next task:** **TASK-09.03**: `RetrievalPipeline` with a config (top_k_dense, top_k_sparse, fused_k, rerank enabled + top_n, final_k, min_score, dense/sparse weights, rrf_k), defaults from `settings.rag`, overridable per request: scope → dense and/or sparse → RRF fusion → hydrate → optional rerank of the top_n → min_score / final_k. Wire it into `POST /orgs/{org_id}/search` (a new mode `hybrid` as the default; keep `dense`/`sparse`), the API's reranker on `app.state` (lazy; never loaded unless asked for). Tests for each config path (dense-only, sparse-only, hybrid, ± rerank).
+- **TASK-09.03 COMPLETED**: `app/rag/retrieval/pipeline.py` (RetrievalConfig, RetrievalPipeline) behind `POST /orgs/{org_id}/search`: modes hybrid (default) / dense / sparse, every knob overridable per request, one ranked list with provenance and the effective config. Full run 2317 passed, 1 failed (the isolation registry still sent `mode: both`; fixed and rerun); 3 settings tests added after. Mutations 22/22 after one test was sharpened (candidates vs hits).
+- Design points: reranking may be switched on per request only where `rag.rerank_enabled` allows it (422 `RERANK_DISABLED`), so a single request cannot push the API past its memory limit; unknown request fields are refused (old `top_k` clients get 422, not silent defaults).
+
+**Exact next task:** **TASK-09.04**: stage timing as Prometheus histograms (per stage, per mode) and a trace object for each search (stages, counts, config), without logging the question.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

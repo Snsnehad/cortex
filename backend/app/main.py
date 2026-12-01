@@ -31,6 +31,7 @@ from app.rag.embeddings import create_embedding_provider
 from app.rag.embeddings.profiles import ProfileRegistry
 from app.rag.embeddings.sparse import create_sparse_encoder
 from app.rag.index.vector_index import VectorIndex
+from app.rag.retrieval.rerank import create_reranker
 from app.storage import create_storage
 from app.workers.queue import CeleryJobQueue, create_producer
 
@@ -51,6 +52,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     await app.state.storage.aclose()
     await app.state.embedder.aclose()
     await app.state.sparse_encoder.aclose()
+    await app.state.reranker.aclose()
     await app.state.vector_index.aclose()
     await to_thread.run_sync(app.state.job_queue.close)
     logger.info("app.shutdown", db_pool="disposed", redis="closed", storage="closed")
@@ -102,6 +104,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     # ~240 MiB), not here; the vector index connects on first use.
     app.state.embedder = create_embedding_provider(settings.embeddings)
     app.state.sparse_encoder = create_sparse_encoder(settings.embeddings)  # BM25, lazy
+    app.state.reranker = create_reranker(settings)  # loaded only if a search reranks
     app.state.vector_index = VectorIndex.create(settings)
     app.state.profiles = ProfileRegistry(settings)
     app.include_router(api_router, prefix=API_V1_PREFIX)

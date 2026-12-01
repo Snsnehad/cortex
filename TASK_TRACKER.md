@@ -3,7 +3,7 @@
 > Source of truth for **status**. Definitions and completion conditions live in [PROJECT_PLAN.md](PROJECT_PLAN.md).
 > A task is `COMPLETED` only when: implementation finished, relevant tests **executed and passing**, acceptance criteria met, docs updated.
 > Statuses: `NOT_STARTED` · `IN_PROGRESS` · `BLOCKED` · `COMPLETED` · `NEEDS_REVIEW`
-> Last updated: 2026-11-29 (Session 2, after TASK-09.02)
+> Last updated: 2026-12-01 (Session 2, after TASK-09.03)
 
 ## Summary
 
@@ -18,7 +18,7 @@
 | PHASE-06 | Extraction & chunking | COMPLETED | 7 / 7 |
 | PHASE-07 | Embeddings & Qdrant | COMPLETED | 7 / 7 (+1 stretch, not started) |
 | PHASE-08 | Dense & sparse retrieval | COMPLETED | 6 / 6 (08.06 added for P-6) |
-| PHASE-09 | Hybrid & reranking | IN_PROGRESS | 2 / 4 |
+| PHASE-09 | Hybrid & reranking | IN_PROGRESS | 3 / 4 |
 | PHASE-10 | RAG & LLM | NOT_STARTED | 0 / 7 |
 | PHASE-11 | Chat & conversations | NOT_STARTED | 0 / 4 (+1 stretch) |
 | PHASE-12 | Frontend | NOT_STARTED | 0 / 12 |
@@ -28,8 +28,8 @@
 | PHASE-16 | Production deployment | NOT_STARTED | 0 / 5 |
 | PHASE-17 | Documentation & portfolio | NOT_STARTED | 0 / 4 |
 
-**Current task:** TASK-09.03 — configurable retrieval pipeline (top_k_dense, top_k_sparse, fused_k, rerank on/off and top_n, final_k, min_score, weights; defaults from settings, overridable per request) behind the search endpoint.
-**Next task:** TASK-09.04 (stage timing + metrics).
+**Current task:** none (TASK-09.03 completed).
+**Next task:** TASK-09.04 (stage timing + Prometheus metrics + a trace object).
 
 ## Known blockers
 
@@ -163,7 +163,7 @@ Column key: **Dep** = dependencies · **Files** = created/modified · **Tests** 
 |---|---|---|---|---|---|---|---|
 | TASK-09.01 | Weighted RRF fusion | COMPLETED | 08.02, 08.03 | app/rag/retrieval/fusion.py (reciprocal_rank_fusion({name: (hits, weight)}, k, limit) → FusedHit(hit, score, ranks, scores); as_hit() carries the fused score), DECISIONS ADR-013 implementation note | tests/unit/test_fusion.py (213, incl. 200 random-list property cases) | ruff · mypy · pytest 2264 passed, 1 skipped · hand-computed: equal weights (a = 1/61 + 1/62 …), sparse weight 3 with k = 1, k flattening the top (x 0.5 vs y 0.4 at k = 1; y first at k = 60) · weight 0 list ignored · a duplicate within a list dropped and the next chunk moves up · complete ties by id regardless of input order; equal scores: more lists first, then the better best rank even against id order · limit keeps the best · empty input · invalid k / limit / negative weight refused · properties: each chunk once, scores descending and exactly the formula, length min(limit, distinct chunks counted), deterministic · mutations: 16 of 16 killed (2 survivors at first: the best-rank tie test also agreed with id order; which hit is kept was unasserted) | Pure function; not wired into the endpoint yet (TASK-09.03). |
 | TASK-09.02 | Cross-encoder reranker | COMPLETED | 08.04 | app/rag/retrieval/rerank.py (Reranker protocol, CrossEncoderReranker: lazy, thread + lock, batches of 4, arena off, passages cut to max_words, scores replaced and order stable on ties; NoOpReranker; create_reranker), settings (rerank_enabled false, rerank_top_n 10, rerank_max_words 200, rerank_threads 2) + .env.example, CI model cache key covers the reranker, DECISIONS ADR-034 | tests/unit/test_rerank.py (13, real model + scripted stand-in) | ruff · mypy · pytest 2276 passed, 1 skipped · the real model puts the passage that answers in other words above a keyword-stuffed one and the unrelated one last (crafted case) · scores replaced by the reranker's, descending · ties keep the previous order · passages cut to max_words before scoring, batches of 4, the chunk keeps its full text · wrong number of scores refused · no load for an empty list; loads on first use; released by aclose · unknown model → request error; failed download → temporary · ONNX session: threads from settings, arena off · settings reach it; off by default · mutations: 13 of 13 killed (2 survivors at first: the arena setting and aclose were unasserted) | **Owner's decision (ADR-034)** after measuring: build it, off by default. The plan's 30 full-length candidates would cost ~10 s and 600-820 MiB per search; 10 candidates cut to ~250 tokens with 2 threads cost ~1 s at ~490 MiB. Model 80 MB, now in model_cache/ (152 MB in total). |
-| TASK-09.03 | Configurable retrieval pipeline | NOT_STARTED | 09.01, 09.02 | | | | |
+| TASK-09.03 | Configurable retrieval pipeline | COMPLETED | 09.01, 09.02 | app/rag/retrieval/pipeline.py (RetrievalConfig: from_settings, with_overrides, check; RerankDisabledError; Provenance; RetrievalResult; RetrievalPipeline.run: dense and/or sparse → weighted RRF (hybrid) → hydrate → rerank of the first rerank_top_n → min_score → final_k), POST /orgs/{org_id}/search rewired (modes hybrid/dense/sparse, per-request overrides, one ranked list with provenance, effective config, extra fields forbidden), app.state.reranker (lazy, closed on shutdown), rag.min_score + cross-field validators + .env.example, API_SPECIFICATION, ADR-034 note | tests/unit/test_retrieval_pipeline.py (33, stand-in retrievers), tests/integration/test_search_api.py (rewritten) | ruff · mypy · pytest 2317 passed, 1 skipped, 1 failed (the tenant-isolation registry still sent `mode: both`; fixed, that file rerun: 53 passed) + 3 settings-validator tests added after (36 passed in the file) · hybrid ranks and fused scores hand-computed (C in both lists first; 1/63 + 1/61) · weights decide the order both ways · weight 0 skips that retriever (not called, no timing) · fused_k limits hydration · dense / sparse modes keep the retriever's order and scores, ignore weights · rerank only the first rerank_top_n, trimmed question, provenance keeps fused rank + rerank score · no rerank call when off or nothing left · min_score on the final score (boundary kept; reranker's score after reranking) · final_k, dropped, candidates before hydration · defaults from settings; None keeps the default · rerank on only where allowed (422 RERANK_DISABLED), off always · run() checks the config before any retrieval · 11 refused / 4 accepted boundary configs · API: real models + Qdrant + PostgreSQL for hybrid (provenance 1/1, 2/61), sparse, dense + final_k, min_score, weight 0, rerank with a scripted reranker on a server that allows it, RERANK_DISABLED, unknown fields · mutations: 22 of 22 killed (1 survivor at first: candidates vs hits were never told apart) | API change: `dense`/`sparse` lists, `mode=both` and `top_k` replaced (no external clients yet). |
 | TASK-09.04 | Stage timing + metrics | NOT_STARTED | 09.03 | | | | |
 
 ### PHASE-10 — RAG & LLM

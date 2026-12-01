@@ -174,7 +174,7 @@ ISOLATION_CASES: list[IsolationCase] = [
     IsolationCase(
         "POST",
         f"{ORG_PREFIX}/search",
-        body=lambda w: {"query": "handbook", "mode": "both"},
+        body=lambda w: {"query": "handbook", "mode": "hybrid"},
     ),
 ]
 

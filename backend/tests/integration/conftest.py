@@ -207,6 +207,7 @@ async def api_app(test_settings: Settings, db_engine: AsyncEngine) -> AsyncItera
     await application.state.vector_index.aclose()
     await application.state.embedder.aclose()
     await application.state.sparse_encoder.aclose()
+    await application.state.reranker.aclose()
 
 
 @pytest.fixture
