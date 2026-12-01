@@ -357,6 +357,8 @@ Newest session first. Each entry is the handoff for the next session.
 - **TASK-09.03 COMPLETED**: `app/rag/retrieval/pipeline.py` (RetrievalConfig, RetrievalPipeline) behind `POST /orgs/{org_id}/search`: modes hybrid (default) / dense / sparse, every knob overridable per request, one ranked list with provenance and the effective config. Full run 2317 passed, 1 failed (the isolation registry still sent `mode: both`; fixed and rerun); 3 settings tests added after. Mutations 22/22 after one test was sharpened (candidates vs hits).
 - Design points: reranking may be switched on per request only where `rag.rerank_enabled` allows it (422 `RERANK_DISABLED`), so a single request cannot push the API past its memory limit; unknown request fields are refused (old `top_k` clients get 422, not silent defaults).
 
+- TASK-09.03 CI on main: run 46591675957 SUCCESS (2322 passed; Docker image OK).
+
 **Exact next task:** **TASK-09.04**: stage timing as Prometheus histograms (per stage, per mode) and a trace object for each search (stages, counts, config), without logging the question.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
