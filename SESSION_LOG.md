@@ -377,6 +377,8 @@ Newest session first. Each entry is the handoff for the next session.
 - **TASK-10.03 COMPLETED**: `app/rag/generation/prompts.py` (`answer-v1`: grounding, `[S#]` citations, the exact not-found sentence, sources are data, never reveal the rules; the question neutralised like document text). Snapshot `tests/unit/snapshots/prompt_answer-v1.txt` reviewed before committing (one wording fix: the sources come after the rules, not above). 2645 passed, 1 skipped. Mutations 11/11.
 - Design point (ADR-038): the not-found sentence stays in English whatever the question's language, so the generator can recognise it by exact match.
 
+- TASK-10.03 CI on main: run 46609702226 SUCCESS (2646 passed; Docker image OK).
+
 **Exact next task:** **TASK-10.04**: answer generator + citation mapper: parse `[S#]`, keep only supplied labels, map each to chunk/document/page/snippet, flag `no_valid_citations`, the not-found path (no sources: no model call).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
