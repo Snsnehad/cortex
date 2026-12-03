@@ -27,7 +27,7 @@ from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.database.base import Base
-from app.models import Organization, OrgRole, User
+from app.models import Conversation, Organization, OrgRole, User
 from app.storage import StorageBackend
 from tests.integration.db_helpers import add_all_and_commit, new_document
 from tests.integration.factories import add_member, create_kb, create_org, create_user
@@ -65,6 +65,15 @@ async def build_world(factory: Factory, storage: StorageBackend) -> World:
     doc_a = new_document(kb_a, content=TENANT_A_FILE.decode())
     await add_all_and_commit(factory, doc_a)
     await storage.put(doc_a.storage_key, TENANT_A_FILE, content_type=doc_a.mime_type)
+    # A conversation of A's owner (conversations are private: the positive control is its
+    # creator; another member of A is tested in test_conversations_api.py).
+    conversation_a = Conversation(
+        organization_id=orgs["a"].id,
+        knowledge_base_id=kb_a.id,
+        user_id=users["owner_a"].id,
+        title="Tenant A private thread",
+    )
+    await add_all_and_commit(factory, conversation_a)
     return World(
         org_a=orgs["a"],
         org_b=orgs["b"],
@@ -73,6 +82,7 @@ async def build_world(factory: Factory, storage: StorageBackend) -> World:
             "user_id": str(users["member_a"].id),
             "kb_id": str(kb_a.id),
             "document_id": str(doc_a.id),
+            "conversation_id": str(conversation_a.id),
         },
     )
 
@@ -175,6 +185,31 @@ ISOLATION_CASES: list[IsolationCase] = [
         "POST",
         f"{ORG_PREFIX}/search",
         body=lambda w: {"query": "handbook", "mode": "hybrid"},
+    ),
+    # --- conversations (TASK-11.01); same-org privacy: tests/integration/test_conversations_api.py
+    IsolationCase(
+        "POST",
+        f"{ORG_PREFIX}/conversations",
+        body=lambda w: {"knowledge_base_id": w.resources_a["kb_id"], "title": "Intruder"},
+        ok_status=201,
+    ),
+    IsolationCase("GET", f"{ORG_PREFIX}/conversations"),
+    IsolationCase(
+        "GET",
+        f"{ORG_PREFIX}/conversations/{{conversation_id}}",
+        resource_params=("conversation_id",),
+    ),
+    IsolationCase(
+        "PATCH",
+        f"{ORG_PREFIX}/conversations/{{conversation_id}}",
+        body=lambda w: {"title": "Renamed by intruder"},
+        resource_params=("conversation_id",),
+    ),
+    IsolationCase(
+        "DELETE",
+        f"{ORG_PREFIX}/conversations/{{conversation_id}}",
+        ok_status=204,
+        resource_params=("conversation_id",),
     ),
 ]
 

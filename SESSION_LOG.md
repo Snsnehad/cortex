@@ -395,6 +395,9 @@ Newest session first. Each entry is the handoff for the next session.
 - **TASK-10.07 BLOCKED (automated part done)**: seven injection fixtures; pipeline-level tests with a model scripted to obey the attacker; two answer-side filters added (images removed; verbatim system-prompt leaks withheld, new status `withheld`, ADR-042); `benchmarks/injection_manual.py` ready for a real model; `docs/testing/prompt-injection.md` with defences and residual risks. 2987 passed, 1 skipped. Mutations 14/14.
 - **Not done**: the run against a real model (B-03). The tracker keeps 10.07 BLOCKED until its table is pasted into the testing doc.
 
-**Exact next task:** **TASK-11.01**: conversation CRUD (private to their creator; same-org other users get 404), listed by `updated_at`; integration and isolation tests.
+- TASK-10.07 CI on main: run 47048997175 **FAILED** (1 of 2988): `test_ensuring_twice_or_concurrently_is_harmless`, unrelated to 10.07: Qdrant answered 500 to reading a collection a concurrent request was still creating. Fixed in its own commit (`ensure_collection` re-reads after short waits, about 1.5 s at most; 2 deterministic tests with a mock Qdrant; mutations 6/6).
+- **TASK-11.01 COMPLETED**: conversations API (create, list by latest activity, read, rename, delete), private to their creator even from the org's owner and admins; 5 routes in the isolation registry. 3025 passed, 1 skipped (with the race fix). Mutations 13/14 + 1 redundant condition removed; the organization-filter survivor became a two-organization test.
+
+**Exact next task:** **TASK-11.02**: ask endpoint `POST /orgs/{org_id}/conversations/{conversation_id}/messages`: persist the user message, condense (10.05), retrieve (09.03), answer (10.04), persist the assistant message with citations, latencies, prompt version, standalone query, trace and usage events (10.06); on model failure a FAILED message and 503 `LLM_UNAVAILABLE`; integration tests with the fake LLM.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

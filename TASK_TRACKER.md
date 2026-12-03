@@ -3,7 +3,7 @@
 > Source of truth for **status**. Definitions and completion conditions live in [PROJECT_PLAN.md](PROJECT_PLAN.md).
 > A task is `COMPLETED` only when: implementation finished, relevant tests **executed and passing**, acceptance criteria met, docs updated.
 > Statuses: `NOT_STARTED` · `IN_PROGRESS` · `BLOCKED` · `COMPLETED` · `NEEDS_REVIEW`
-> Last updated: 2026-12-03 (Session 2, after TASK-10.07's automated part)
+> Last updated: 2026-12-03 (Session 2, after TASK-11.01)
 
 ## Summary
 
@@ -20,7 +20,7 @@
 | PHASE-08 | Dense & sparse retrieval | COMPLETED | 6 / 6 (08.06 added for P-6) |
 | PHASE-09 | Hybrid & reranking | COMPLETED | 4 / 4 |
 | PHASE-10 | RAG & LLM | IN_PROGRESS | 6 / 7 |
-| PHASE-11 | Chat & conversations | NOT_STARTED | 0 / 4 (+1 stretch) |
+| PHASE-11 | Chat & conversations | IN_PROGRESS | 1 / 4 (+1 stretch) |
 | PHASE-12 | Frontend | NOT_STARTED | 0 / 12 |
 | PHASE-13 | Analytics & monitoring | NOT_STARTED | 0 / 3 (+1 stretch) |
 | PHASE-14 | Testing & performance | NOT_STARTED | 0 / 7 |
@@ -28,8 +28,8 @@
 | PHASE-16 | Production deployment | NOT_STARTED | 0 / 5 |
 | PHASE-17 | Documentation & portfolio | NOT_STARTED | 0 / 4 |
 
-**Current task:** none (TASK-10.07 BLOCKED: automated part done, the real-model run waits for B-03).
-**Next task:** TASK-11.01 (conversation CRUD, private to their creator) — Phase 10's remaining step is the manual run once an LLM key exists.
+**Current task:** none (TASK-11.01 completed; TASK-10.07 BLOCKED on B-03 for its real-model run).
+**Next task:** TASK-11.02 (ask endpoint: user message → condense → retrieve → answer → assistant message with citations, latencies, trace and usage; FAILED message and 503 LLM_UNAVAILABLE on model failure).
 
 ## Known blockers
 
@@ -182,7 +182,7 @@ Column key: **Dep** = dependencies · **Files** = created/modified · **Tests** 
 
 | ID | Description | Status | Dep | Files | Tests | Result | Notes / remaining |
 |---|---|---|---|---|---|---|---|
-| TASK-11.01 | Conversation CRUD | NOT_STARTED | 03.05, 02.05 | | | | |
+| TASK-11.01 | Conversation CRUD | COMPLETED | 03.05, 02.05 | app/api/v1/conversations.py (POST, GET list, GET, PATCH, DELETE), app/services/conversations.py (ConversationService, DEFAULT_TITLE, CONVERSATION_NOT_FOUND), app/repositories/conversations.py (visible_query: organization + user + live knowledge base), app/schemas/conversations.py, router, isolation registry (+5 routes, a conversation of A's owner), API_SPECIFICATION | tests/integration/test_conversations_api.py (21), test_tenant_isolation (+13 probes) | ruff · mypy · pytest 3025 passed, 1 skipped · any member creates; title trimmed, default "New conversation", stored with creator and org · unknown, foreign and deleted knowledge bases: identical 404 · blank, too long, bad id, unknown field → 422 · anonymous 401, outsider refused · the org's owner and an admin get exactly the unknown-id 404 for GET, PATCH and DELETE of a member's conversation, and do not list it · a user in two organizations sees each one's conversations only through it · list newest activity first (a rename moves it up), only the caller's, filter by knowledge base (unknown → empty) · five pages of two, none lost or repeated; the cursor refused with another filter or another user · rename changes only the title; empty, null, missing or extra fields → 422 · delete 204, then 404; messages and citations cascade, the usage event survives · a deleted knowledge base hides its conversations · cross-tenant probes for all five routes · mutations: 13 of 14 killed, 1 redundant join condition removed (the composite foreign key already holds it); 1 survivor at first (the organization filter) became the two-organization test | The FOR SHARE lock on the knowledge base during create (as for uploads) is not covered by a concurrency test. |
 | TASK-11.02 | Ask endpoint | NOT_STARTED | 11.01, 10.04 | | | | |
 | TASK-11.03 | *(stretch)* SSE streaming | NOT_STARTED | 11.02 | | | | Stretch |
 | TASK-11.04 | History + delete | NOT_STARTED | 11.02 | | | | |

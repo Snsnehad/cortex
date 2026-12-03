@@ -107,11 +107,11 @@ All document reads show only **visible** documents: not `DELETING`, in a knowled
 ### Conversations & chat
 | Method | Path | Role | Description |
 |---|---|---|---|
-| POST | `/orgs/{org_id}/conversations` | MEMBER | `{knowledge_base_id, title?}` → 201. |
-| GET | `/orgs/{org_id}/conversations` | MEMBER | Caller's own conversations, paginated by `updated_at`; filter `knowledge_base_id`. |
-| GET | `/orgs/{org_id}/conversations/{conversation_id}` | owner of conversation | Conversation metadata. |
-| PATCH | `/orgs/{org_id}/conversations/{conversation_id}` | owner | Rename. |
-| DELETE | `/orgs/{org_id}/conversations/{conversation_id}` | owner | 204, hard delete with messages/citations. |
+| POST | `/orgs/{org_id}/conversations` | MEMBER | `{knowledge_base_id, title? (1-200, trimmed)}` → 201 `conversation` (`{id, knowledge_base_id, title, created_at, updated_at}`); no title → `"New conversation"`. Unknown, deleted or foreign knowledge base → 404 `KNOWLEDGE_BASE_NOT_FOUND`; unknown fields → 422. (TASK-11.01) |
+| GET | `/orgs/{org_id}/conversations` | MEMBER | The caller's own conversations, most recently active first (`updated_at`: messages and renames), keyset-paginated; `knowledge_base_id` filter (bound to the cursor, like the user). Conversations of a deleted knowledge base are not listed. |
+| GET | `/orgs/{org_id}/conversations/{conversation_id}` | creator | `conversation`. Anyone else (the organization's owner and admins included) → 404 `CONVERSATION_NOT_FOUND`, identical to an unknown id. |
+| PATCH | `/orgs/{org_id}/conversations/{conversation_id}` | creator | `{title}` → 200 `conversation` (bumps `updated_at`). |
+| DELETE | `/orgs/{org_id}/conversations/{conversation_id}` | creator | 204, hard delete with messages and citations; usage events are kept. |
 | GET | `/orgs/{org_id}/conversations/{conversation_id}/messages` | owner | Paginated history (oldest→newest), each assistant message with citations. |
 | POST | `/orgs/{org_id}/conversations/{conversation_id}/messages` | owner | Ask: `{content, options?: {top_k?, rerank?}}`. Default → 201 `{user_message, assistant_message{content, citations[], latency, usage}}`. With `Accept: text/event-stream` → SSE stream (stretch, TASK-11.03): events `retrieval`, `token`, `citations`, `done`, `error`. Rate limited per user. |
 
