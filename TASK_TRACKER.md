@@ -3,7 +3,7 @@
 > Source of truth for **status**. Definitions and completion conditions live in [PROJECT_PLAN.md](PROJECT_PLAN.md).
 > A task is `COMPLETED` only when: implementation finished, relevant tests **executed and passing**, acceptance criteria met, docs updated.
 > Statuses: `NOT_STARTED` · `IN_PROGRESS` · `BLOCKED` · `COMPLETED` · `NEEDS_REVIEW`
-> Last updated: 2026-12-03 (Session 2, after TASK-11.01)
+> Last updated: 2026-12-03 (Session 2, after TASK-11.02)
 
 ## Summary
 
@@ -20,7 +20,7 @@
 | PHASE-08 | Dense & sparse retrieval | COMPLETED | 6 / 6 (08.06 added for P-6) |
 | PHASE-09 | Hybrid & reranking | COMPLETED | 4 / 4 |
 | PHASE-10 | RAG & LLM | IN_PROGRESS | 6 / 7 |
-| PHASE-11 | Chat & conversations | IN_PROGRESS | 1 / 4 (+1 stretch) |
+| PHASE-11 | Chat & conversations | IN_PROGRESS | 2 / 4 (+1 stretch) |
 | PHASE-12 | Frontend | NOT_STARTED | 0 / 12 |
 | PHASE-13 | Analytics & monitoring | NOT_STARTED | 0 / 3 (+1 stretch) |
 | PHASE-14 | Testing & performance | NOT_STARTED | 0 / 7 |
@@ -28,8 +28,8 @@
 | PHASE-16 | Production deployment | NOT_STARTED | 0 / 5 |
 | PHASE-17 | Documentation & portfolio | NOT_STARTED | 0 / 4 |
 
-**Current task:** none (TASK-11.01 completed; TASK-10.07 BLOCKED on B-03 for its real-model run).
-**Next task:** TASK-11.02 (ask endpoint: user message → condense → retrieve → answer → assistant message with citations, latencies, trace and usage; FAILED message and 503 LLM_UNAVAILABLE on model failure).
+**Current task:** none (TASK-11.02 completed; TASK-10.07 BLOCKED on B-03 for its real-model run).
+**Next task:** TASK-11.04 (history endpoint: paginated messages, oldest first, citations embedded). TASK-11.03 (SSE streaming) is a stretch.
 
 ## Known blockers
 
@@ -183,7 +183,7 @@ Column key: **Dep** = dependencies · **Files** = created/modified · **Tests** 
 | ID | Description | Status | Dep | Files | Tests | Result | Notes / remaining |
 |---|---|---|---|---|---|---|---|
 | TASK-11.01 | Conversation CRUD | COMPLETED | 03.05, 02.05 | app/api/v1/conversations.py (POST, GET list, GET, PATCH, DELETE), app/services/conversations.py (ConversationService, DEFAULT_TITLE, CONVERSATION_NOT_FOUND), app/repositories/conversations.py (visible_query: organization + user + live knowledge base), app/schemas/conversations.py, router, isolation registry (+5 routes, a conversation of A's owner), API_SPECIFICATION | tests/integration/test_conversations_api.py (21), test_tenant_isolation (+13 probes) | ruff · mypy · pytest 3025 passed, 1 skipped · any member creates; title trimmed, default "New conversation", stored with creator and org · unknown, foreign and deleted knowledge bases: identical 404 · blank, too long, bad id, unknown field → 422 · anonymous 401, outsider refused · the org's owner and an admin get exactly the unknown-id 404 for GET, PATCH and DELETE of a member's conversation, and do not list it · a user in two organizations sees each one's conversations only through it · list newest activity first (a rename moves it up), only the caller's, filter by knowledge base (unknown → empty) · five pages of two, none lost or repeated; the cursor refused with another filter or another user · rename changes only the title; empty, null, missing or extra fields → 422 · delete 204, then 404; messages and citations cascade, the usage event survives · a deleted knowledge base hides its conversations · cross-tenant probes for all five routes · mutations: 13 of 14 killed, 1 redundant join condition removed (the composite foreign key already holds it); 1 survivor at first (the organization filter) became the two-organization test | The FOR SHARE lock on the knowledge base during create (as for uploads) is not covered by a concurrency test. |
-| TASK-11.02 | Ask endpoint | NOT_STARTED | 11.01, 10.04 | | | | |
+| TASK-11.02 | Ask endpoint | COMPLETED | 11.01, 10.04 | app/services/ask.py (AskService, AskServices, LLM_UNAVAILABLE, FAILED_ANSWER, title_from), POST /orgs/{org_id}/conversations/{conversation_id}/messages, app/schemas/messages.py (AskRequest, MessageOut, CitationOut, latency, usage), models AnswerOutcome + messages.answer_status / no_valid_citations + CHECK, migration 5b1f0c3d2e91 (hand-written: the dev DB was a revision behind; drift and stairway tests pass), api_app uses FakeLLM, isolation registry (+1), DATABASE_DESIGN, API_SPECIFICATION, ADR-043 | tests/integration/test_ask_api.py (24), test_tenant_isolation (+3 probes), test_migrations | ruff · mypy · pytest 3052 passed, 1 skipped · a first question answered end to end with real retrieval: citation to payroll.pdf with page, section, snippet; outcome, flag, model, prompt version, latencies, usage and cost 0 (local + fake); one model call; title from the question; trace without document text or the question; QUERY_EMBEDDING + LLM_COMPLETION events tied to the answer · follow-up condensed from the history, answered from the rewrite, QUERY_REWRITE recorded, title unchanged · a given title kept · empty knowledge base: not found, no model call · model not-found, uncited (flagged), fabricated [S9] dropped · model unavailable or refusing: 503 LLM_UNAVAILABLE, question kept with its standalone query, FAILED answer with the error class, no usage · failed rewrite → failed answer · failed answers left out of later history · blank, too long, rerank where disabled, unknown option or field: 422 with nothing stored and no model call · options reach retrieval (sparse, final_k 1, no embedding) · another member's conversation: 404, nothing stored · question and answer never logged · CHECK refuses an outcome on a user message · mutations: 20 of 23 killed, 2 equivalent (the history LIMIT only saves work, the condenser trims to the same last N; one mutation was a no-op), 1 redundant second activity bump removed; 4 survivors at first became tests (a conversation renamed back to the default keeps that name, history oldest first, a database error mid-answer still records the failure thanks to the rollback, a rewrite before a failed answer is counted) | Rate limit on asking: TASK-11.05. |
 | TASK-11.03 | *(stretch)* SSE streaming | NOT_STARTED | 11.02 | | | | Stretch |
 | TASK-11.04 | History + delete | NOT_STARTED | 11.02 | | | | |
 | TASK-11.05 | Ask rate limits & caps | NOT_STARTED | 11.02, 03.07 | | | | |

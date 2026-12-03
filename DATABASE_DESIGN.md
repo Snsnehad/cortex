@@ -190,6 +190,8 @@ Indexes: `ix (organization_id, user_id, updated_at DESC)`.
 | standalone_query | text NULL | condensed question actually used for retrieval |
 | model | varchar(120) NULL | |
 | prompt_version | varchar(32) NULL | |
+| answer_status | varchar(16) NULL CHECK IN ('ANSWERED','NOT_FOUND','WITHHELD') | completed assistant messages only (TASK-11.02, owner's decision 2026-12-03); analytics' "not found" rate |
+| no_valid_citations | boolean NULL | completed assistant messages: an answer citing no supplied source. CHECK `ck_messages_answer_fields_assistant_only`: user messages have neither field |
 | prompt_tokens / completion_tokens | int NULL | |
 | retrieval_latency_ms / rerank_latency_ms / generation_latency_ms / total_latency_ms | int NULL | aggregated by analytics |
 | retrieval_trace | jsonb NULL | candidate ids + scores per stage (debug/eval; no document text) |

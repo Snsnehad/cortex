@@ -1,19 +1,22 @@
 """/api/v1/orgs/{org_id}/conversations (TASK-11.01): a member's own chat threads.
 
 Any member may use these routes; every conversation is private to its creator (the
-service looks it up by organization, user and id). Messages and asking: TASK-11.02.
+service looks it up by organization, user and id). Asking: POST .../messages (TASK-11.02).
 """
 
 import uuid
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Query, Response, status
+from fastapi import APIRouter, Depends, Query, Request, Response, status
 
 from app.dependencies.database import DbSession
 from app.dependencies.orgs import OrgContextDep
 from app.dependencies.pagination import CursorCodecDep, PageParams
+from app.dependencies.settings import SettingsDep
 from app.schemas.conversations import ConversationCreate, ConversationOut, ConversationRename
+from app.schemas.messages import AskRequest, AskResponse, MessageOut
 from app.schemas.pagination import Page
+from app.services.ask import AskService, AskServices
 from app.services.conversations import ConversationService
 
 router = APIRouter(prefix="/orgs/{org_id}/conversations", tags=["conversations"])
@@ -71,3 +74,38 @@ async def delete_conversation(
 ) -> Response:
     await service.delete(ctx, conversation_id)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
+
+
+@router.post(
+    "/{conversation_id}/messages",
+    status_code=status.HTTP_201_CREATED,
+    response_model=AskResponse,
+)
+async def ask(
+    conversation_id: uuid.UUID,
+    body: AskRequest,
+    ctx: OrgContextDep,
+    session: DbSession,
+    settings: SettingsDep,
+    request: Request,
+) -> AskResponse:
+    """Ask a question (TASK-11.02): the answer, its citations, latencies and cost. On a model
+    failure the question is kept with a FAILED answer, and 503 LLM_UNAVAILABLE is returned."""
+    state = request.app.state
+    services = AskServices(
+        embedder=state.embedder,
+        sparse_encoder=state.sparse_encoder,
+        index=state.vector_index,
+        reranker=state.reranker,
+        profiles=state.profiles,
+        llm=state.llm,
+    )
+    result = await AskService(session, settings, services).ask(
+        ctx, conversation_id, body.content, body.overrides()
+    )
+    return AskResponse(
+        user_message=MessageOut.from_domain(result.user_message),
+        assistant_message=MessageOut.from_domain(
+            result.assistant_message, result.citations, result.usage
+        ),
+    )

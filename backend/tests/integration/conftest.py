@@ -43,6 +43,7 @@ from app.rag.embeddings.profiles import ProfileRegistry
 from app.rag.embeddings.sparse import FakeSparseEncoder
 from app.rag.index.services import IndexingServices
 from app.rag.index.vector_index import VectorIndex
+from app.rag.llm import FakeLLM
 from tests.integration.api_helpers import Api, RecordingJobQueue
 
 BACKEND_DIR = Path(__file__).resolve().parents[2]
@@ -200,6 +201,9 @@ async def api_app(test_settings: Settings, db_engine: AsyncEngine) -> AsyncItera
     application = create_app(test_settings)
     application.state.job_queue.close()
     application.state.job_queue = RecordingJobQueue()  # never the developer's broker
+    # Never a real language model in tests: a scripted fake (tests queue its answers).
+    await application.state.llm.aclose()
+    application.state.llm = FakeLLM()
     yield application
     # What the app's lifespan does on shutdown (ASGITransport does not run the lifespan).
     await application.state.db_engine.dispose()

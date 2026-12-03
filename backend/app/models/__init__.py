@@ -7,6 +7,7 @@ would not catch it).
 """
 
 from app.models.conversation import (
+    AnswerOutcome,
     Conversation,
     Message,
     MessageCitation,
@@ -29,6 +30,7 @@ from app.models.user import User
 
 __all__ = [
     "ACTIVE_JOB_STATUSES",
+    "AnswerOutcome",
     "Conversation",
     "Document",
     "DocumentChunk",

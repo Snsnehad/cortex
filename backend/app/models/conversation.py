@@ -34,6 +34,14 @@ class MessageStatus(StrEnum):
     FAILED = "FAILED"
 
 
+class AnswerOutcome(StrEnum):
+    """What a completed assistant message is (TASK-11.02, owner's decision 2026-12-03)."""
+
+    ANSWERED = "ANSWERED"
+    NOT_FOUND = "NOT_FOUND"  # the exact not-found sentence (analytics: "not found" rate)
+    WITHHELD = "WITHHELD"  # the model repeated its instructions (ADR-042)
+
+
 def _string_enum(enum_cls: type[StrEnum], name: str) -> Any:
     """varchar + CHECK (not a native PostgreSQL enum), as for OrgRole."""
     return Enum(
@@ -113,6 +121,11 @@ class Message(UUIDPrimaryKeyMixin, TimestampMixin, Base):
             " AND (total_latency_ms IS NULL OR total_latency_ms >= 0)",
             name="latencies_non_negative",
         ),
+        # Only assistant messages have an answer outcome.
+        CheckConstraint(
+            "role = 'ASSISTANT' OR (answer_status IS NULL AND no_valid_citations IS NULL)",
+            name="answer_fields_assistant_only",
+        ),
     )
 
     conversation_id: Mapped[uuid.UUID] = mapped_column(
@@ -127,6 +140,12 @@ class Message(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     standalone_query: Mapped[str | None] = mapped_column(Text)
     model: Mapped[str | None] = mapped_column(String(120))
     prompt_version: Mapped[str | None] = mapped_column(String(32))
+    # Completed assistant messages: answered, not found or withheld, and whether an answer
+    # cited no supplied source (shown as "not grounded"). NULL for user and failed messages.
+    answer_status: Mapped[AnswerOutcome | None] = mapped_column(
+        _string_enum(AnswerOutcome, "answer_status")
+    )
+    no_valid_citations: Mapped[bool | None]
     prompt_tokens: Mapped[int | None]
     completion_tokens: Mapped[int | None]
     retrieval_latency_ms: Mapped[int | None]

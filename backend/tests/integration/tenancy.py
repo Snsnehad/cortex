@@ -211,6 +211,14 @@ ISOLATION_CASES: list[IsolationCase] = [
         ok_status=204,
         resource_params=("conversation_id",),
     ),
+    # --- asking (TASK-11.02): the positive control answers with the scripted fake LLM
+    IsolationCase(
+        "POST",
+        f"{ORG_PREFIX}/conversations/{{conversation_id}}/messages",
+        body=lambda w: {"content": "What does the handbook say about leave?"},
+        ok_status=201,
+        resource_params=("conversation_id",),
+    ),
 ]
 
 # Routes with no organization in the path, and why that is safe.
