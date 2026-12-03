@@ -5,6 +5,7 @@ service looks it up by organization, user and id). Asking: POST .../messages (TA
 """
 
 import uuid
+from decimal import Decimal
 from typing import Annotated
 
 from fastapi import APIRouter, Depends, Query, Request, Response, status
@@ -106,6 +107,23 @@ async def ask(
     return AskResponse(
         user_message=MessageOut.from_domain(result.user_message),
         assistant_message=MessageOut.from_domain(
-            result.assistant_message, result.citations, result.usage
+            result.assistant_message,
+            result.citations,
+            sum((e.cost_usd for e in result.usage), Decimal("0.000000")),
         ),
+    )
+
+
+@router.get("/{conversation_id}/messages", response_model=Page[MessageOut])
+async def list_messages(
+    conversation_id: uuid.UUID,
+    ctx: OrgContextDep,
+    page: PageParams,
+    codec: CursorCodecDep,
+    service: Conversations,
+) -> Page[MessageOut]:
+    """The conversation's history, oldest first, citations and cost embedded (TASK-11.04)."""
+    result = await service.messages(ctx, conversation_id, page=page, codec=codec)
+    return Page[MessageOut].from_result(
+        result, lambda item: MessageOut.from_domain(item.message, item.citations, item.cost_usd)
     )

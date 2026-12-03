@@ -1,6 +1,7 @@
 """Request/response models for asking in a conversation (TASK-11.02)."""
 
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
 from decimal import Decimal
 from typing import Annotated
@@ -13,7 +14,6 @@ from app.models import (
     MessageCitation,
     MessageRole,
     MessageStatus,
-    UsageEvent,
 )
 from app.rag.retrieval.dense import MAX_QUERY_CHARACTERS
 from app.rag.retrieval.pipeline import MAX_FINAL_K, Mode
@@ -101,9 +101,10 @@ class MessageOut(BaseModel):
     def from_domain(
         cls,
         message: Message,
-        citations: list[MessageCitation] | None = None,
-        usage: list[UsageEvent] | None = None,
+        citations: Sequence[MessageCitation] = (),
+        cost_usd: Decimal = Decimal("0.000000"),
     ) -> "MessageOut":
+        """``cost_usd``: the total of the message's usage events (assistant messages)."""
         assistant = message.role is MessageRole.ASSISTANT
         return cls(
             id=message.id,
@@ -117,7 +118,7 @@ class MessageOut(BaseModel):
             model=message.model,
             prompt_version=message.prompt_version,
             citations=[
-                CitationOut.from_domain(c) for c in sorted(citations or [], key=lambda c: c.marker)
+                CitationOut.from_domain(c) for c in sorted(citations, key=lambda c: c.marker)
             ],
             latency=(
                 LatencyOut(
@@ -133,7 +134,7 @@ class MessageOut(BaseModel):
                 UsageOut(
                     prompt_tokens=message.prompt_tokens,
                     completion_tokens=message.completion_tokens,
-                    cost_usd=sum((e.cost_usd for e in usage or []), Decimal("0.000000")),
+                    cost_usd=cost_usd,
                 )
                 if assistant
                 else None

@@ -211,6 +211,12 @@ ISOLATION_CASES: list[IsolationCase] = [
         ok_status=204,
         resource_params=("conversation_id",),
     ),
+    # --- history (TASK-11.04)
+    IsolationCase(
+        "GET",
+        f"{ORG_PREFIX}/conversations/{{conversation_id}}/messages",
+        resource_params=("conversation_id",),
+    ),
     # --- asking (TASK-11.02): the positive control answers with the scripted fake LLM
     IsolationCase(
         "POST",

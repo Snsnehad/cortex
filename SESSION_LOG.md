@@ -404,6 +404,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-11.02 CI on main: run 47057688617 SUCCESS (3053 passed; Docker image OK).
 
-**Exact next task:** **TASK-11.04**: history endpoint `GET /orgs/{org_id}/conversations/{conversation_id}/messages`, oldest first, paginated, citations embedded (11.03 streaming is a stretch).
+- **TASK-11.04 COMPLETED**: history endpoint (oldest first, paginated, citations, latency and cost per answer; three queries per page; private). 3061 passed, 1 skipped. Mutations 10/11 + 1 redundant line removed.
+
+**Exact next task:** **TASK-11.05**: rate limit on asking (per user), maximum question length, per-conversation message cap; tests.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

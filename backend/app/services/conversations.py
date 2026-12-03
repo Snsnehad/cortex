@@ -16,13 +16,17 @@
 """
 
 import uuid
+from collections import defaultdict
+from dataclasses import dataclass, field
+from decimal import Decimal
 
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import NotFoundError
 from app.core.pagination import CursorCodec, PageResult
 from app.core.tenancy import OrgContext
-from app.models import Conversation
+from app.models import Conversation, Message, MessageCitation, UsageEvent
 from app.repositories.conversations import ConversationRepository
 from app.repositories.knowledge_bases import KnowledgeBaseRepository
 from app.repositories.pagination import KeysetOrder, PageRequest, fetch_page
@@ -30,11 +34,19 @@ from app.services.knowledge_bases import KnowledgeBaseNotFoundError
 
 DEFAULT_TITLE = "New conversation"
 RECENT_FIRST = KeysetOrder(Conversation.updated_at, Conversation.id, descending=True)
+OLDEST_FIRST = KeysetOrder(Message.created_at, Message.id, descending=False)
 
 
 class ConversationNotFoundError(NotFoundError):
     default_code = "CONVERSATION_NOT_FOUND"
     default_message = "Conversation not found."
+
+
+@dataclass(slots=True)
+class MessageWithDetails:
+    message: Message
+    citations: list[MessageCitation] = field(default_factory=list)
+    cost_usd: Decimal = Decimal("0.000000")
 
 
 class ConversationService:
@@ -104,3 +116,49 @@ class ConversationService:
         conversation = await self.get(ctx, conversation_id)
         await self._repository.delete(conversation)
         await self._session.commit()
+
+    async def messages(
+        self,
+        ctx: OrgContext,
+        conversation_id: uuid.UUID,
+        *,
+        page: PageRequest,
+        codec: CursorCodec,
+    ) -> PageResult[MessageWithDetails]:
+        """The conversation's messages, oldest first (TASK-11.04), each assistant message
+        with its citations and cost. Three queries per page, whatever its size."""
+        conversation = await self.get(ctx, conversation_id)
+        result: PageResult[Message] = await fetch_page(
+            self._session,
+            select(Message).where(Message.conversation_id == conversation.id),
+            OLDEST_FIRST,
+            page=page,
+            # Bound to the conversation and its creator (cursors are readable).
+            scope=f"msgs:conv={conversation.id}:user={ctx.user_id}:created:asc",
+            codec=codec,
+        )
+        ids = [m.id for m in result.items]
+        citations: dict[uuid.UUID, list[MessageCitation]] = defaultdict(list)
+        costs: dict[uuid.UUID, Decimal] = {}
+        if ids:
+            for citation in await self._session.scalars(
+                select(MessageCitation).where(MessageCitation.message_id.in_(ids))
+            ):
+                citations[citation.message_id].append(citation)
+            rows = await self._session.execute(
+                select(UsageEvent.message_id, func.sum(UsageEvent.cost_usd))
+                .where(
+                    UsageEvent.organization_id == ctx.organization_id,
+                    UsageEvent.message_id.in_(ids),
+                )
+                .group_by(UsageEvent.message_id)
+            )
+            costs = {mid: total for mid, total in rows if mid is not None}
+        return PageResult(
+            items=[
+                MessageWithDetails(m, citations[m.id], costs.get(m.id, Decimal("0.000000")))
+                for m in result.items
+            ],
+            next_cursor=result.next_cursor,
+            has_more=result.has_more,
+        )
