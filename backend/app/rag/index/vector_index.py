@@ -28,6 +28,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass, field
 from typing import Any
 
+import anyio
 import httpx
 
 from app.config.settings import Settings
@@ -143,6 +144,11 @@ class Hit:
     payload: Mapping[str, Any] = field(default_factory=dict)
 
 
+# Waits before re-reading a collection that a concurrent request is still creating.
+SETTLE_DELAYS_SECONDS = (0.05, 0.1, 0.2, 0.4, 0.8)
+_settle_sleep = anyio.sleep  # replaceable in tests
+
+
 class VectorIndex:
     def __init__(self, client: httpx.AsyncClient, registry: ProfileRegistry) -> None:
         self._client = client
@@ -185,9 +191,7 @@ class VectorIndex:
             )
             if created.status_code != 409:
                 logger.info("index.collection_created", collection=name, profile=profile.name)
-            config = await self._collection_config(name)  # ours or a concurrent creator's
-            if config is None:
-                raise VectorIndexError(f"collection {name!r} was not created")
+            config = await self._settled_config(name)  # ours or a concurrent creator's
         self._check_config(profile, name, config)
         for field_name, schema in self._payload_indexes():
             await self._request(
@@ -219,6 +223,26 @@ class VectorIndex:
             (TENANT_FIELD, {"type": "keyword", "is_tenant": True}),
             *((name, {"type": "keyword"}) for name in KEYWORD_FIELDS),
         ]
+
+    async def _settled_config(self, name: str) -> dict[str, Any]:
+        """The configuration of a collection that was just created, by us or by a concurrent
+        caller. While another request is still creating it, Qdrant may briefly answer 500 or
+        404 (seen in CI, 2026-12-03): read again after short waits before giving up."""
+        for attempt, delay in enumerate((*SETTLE_DELAYS_SECONDS, None)):
+            try:
+                config = await self._collection_config(name)
+            except VectorIndexUnavailableError:
+                if delay is None:
+                    raise
+                config = None
+            if config is not None:
+                if attempt:
+                    logger.info("index.collection_settled", collection=name, attempts=attempt + 1)
+                return config
+            if delay is None:
+                break
+            await _settle_sleep(delay)
+        raise VectorIndexError(f"collection {name!r} was not created")
 
     async def _collection_config(self, name: str) -> dict[str, Any] | None:
         response = await self._request("GET", f"collections/{name}", ok=(404,))

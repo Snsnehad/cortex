@@ -16,8 +16,14 @@ from pydantic import SecretStr
 
 from app.config import Settings
 from app.config.settings import QdrantSettings
-from app.rag.embeddings.profiles import EmbeddingConfigurationError, EmbeddingProfile
+from app.rag.embeddings.profiles import (
+    EmbeddingConfigurationError,
+    EmbeddingProfile,
+    ProfileRegistry,
+)
+from app.rag.index import vector_index as vector_index_module
 from app.rag.index.vector_index import (
+    SETTLE_DELAYS_SECONDS,
     UPSERT_BATCH,
     IndexedChunk,
     SparseVector,
@@ -539,3 +545,73 @@ async def test_the_api_key_is_sent(settings: Settings) -> None:
     finally:
         await index.aclose()
     assert seen[0].headers["api-key"] == "qdrant-test-key"
+
+
+# --- a collection another request is still creating (CI, 2026-12-03) ------------------------
+
+
+class CreatingElsewhere:
+    """Qdrant while a concurrent request creates the collection: not found, then "already
+    exists" to our PUT, then `transient` errors on reading it, then its configuration."""
+
+    def __init__(self, profile: EmbeddingProfile, transient: list[int]) -> None:
+        self.profile = profile
+        self.transient = list(transient)
+        self.created = False
+
+    def __call__(self, request: httpx.Request) -> httpx.Response:
+        if request.method == "PUT" and request.url.path.endswith("/index"):
+            return httpx.Response(200, json={"result": {}, "status": "ok"})
+        if request.method == "PUT":
+            self.created = True
+            return httpx.Response(409, json={"status": {"error": "already exists"}})
+        if not self.created:
+            return httpx.Response(404, json={"status": {"error": "not found"}})
+        if self.transient:
+            return httpx.Response(self.transient.pop(0), json={"status": {"error": "busy"}})
+        params = {
+            "vectors": {"dense": {"size": self.profile.dimensions, "distance": "Cosine"}},
+            "sparse_vectors": {"sparse": {}},
+        }
+        return httpx.Response(200, json={"result": {"config": {"params": params}}})
+
+
+@pytest.fixture
+def no_settle_wait(monkeypatch: pytest.MonkeyPatch) -> list[float]:
+    waits: list[float] = []
+
+    async def record(seconds: float) -> None:
+        waits.append(seconds)
+
+    monkeypatch.setattr(vector_index_module, "_settle_sleep", record)
+    return waits
+
+
+@pytest.mark.parametrize("transient", [[500], [500, 503, 404], [404, 404]])
+async def test_a_collection_still_being_created_elsewhere_is_waited_for(
+    settings: Settings, transient: list[int], no_settle_wait: list[float]
+) -> None:
+    profile = ProfileRegistry(settings).active
+    qdrant = CreatingElsewhere(profile, transient)
+    index = VectorIndex.create(settings, transport=httpx.MockTransport(qdrant))
+    try:
+        name = await index.ensure_collection(profile)
+    finally:
+        await index.aclose()
+    assert name == index.collection(profile)
+    assert no_settle_wait == list(SETTLE_DELAYS_SECONDS[: len(transient)])
+
+
+async def test_a_collection_that_never_settles_is_an_error(
+    settings: Settings, no_settle_wait: list[float]
+) -> None:
+    profile = ProfileRegistry(settings).active
+    for transient, error in ((500, VectorIndexUnavailableError), (404, VectorIndexError)):
+        qdrant = CreatingElsewhere(profile, [transient] * 10)
+        index = VectorIndex.create(settings, transport=httpx.MockTransport(qdrant))
+        try:
+            with pytest.raises(error):
+                await index.ensure_collection(profile)
+        finally:
+            await index.aclose()
+    assert no_settle_wait == list(SETTLE_DELAYS_SECONDS) * 2  # every wait, then gave up
