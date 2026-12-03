@@ -402,6 +402,8 @@ Newest session first. Each entry is the handoff for the next session.
 - **Owner's decision (2026-12-03)**: answer outcome stored in two new message columns (`answer_status`, `no_valid_citations`) rather than in the trace JSON.
 - **TASK-11.02 COMPLETED**: the ask endpoint (`app/services/ask.py`): question stored first, condense, retrieve, answer, store answer + citations + priced usage; FAILED answer and 503 `LLM_UNAVAILABLE` on model failure. Migration written by hand (the dev DB is one revision behind: run `scripts\dev.cmd migrate` to bring it up to date, two revisions now). 3052 passed, 1 skipped. Mutations 20/23 + 2 equivalent + 1 redundant line removed; 4 survivors became tests.
 
+- TASK-11.02 CI on main: run 47057688617 SUCCESS (3053 passed; Docker image OK).
+
 **Exact next task:** **TASK-11.04**: history endpoint `GET /orgs/{org_id}/conversations/{conversation_id}/messages`, oldest first, paginated, citations embedded (11.03 streaming is a stretch).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
