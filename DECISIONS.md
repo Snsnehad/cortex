@@ -297,3 +297,11 @@ Format: short ADRs (context → decision → consequences). All ADRs below were 
   * The table is **empty by default**: shipping today's prices would silently become wrong. `.env.example` shows the format with example values to replace from the provider's current price list.
   * `usage_event` builds any event (latency in whole non-negative milliseconds); `completion_event` builds `LLM_COMPLETION` / `QUERY_REWRITE` from a model's reported usage (none reported: 0 tokens and 0 cost, logged `usage.tokens_unknown`). The worker's `DOC_EMBEDDING` event now goes through the same table.
 * **Consequences**: Costs are reproducible from tokens and the configured prices; an unpriced paid model is visible in the logs instead of invented. The ask endpoint (TASK-11.02) records QUERY_EMBEDDING, QUERY_REWRITE and LLM_COMPLETION events with these builders. Query-embedding tokens for the local model are free and only informative.
+
+### ADR-042 — Answer-side injection filters: images removed, verbatim prompt leaks withheld
+* **Status**: Accepted (2026-12-03, TASK-10.07)
+* **Context**: Delimiters and rules (ADR-037, ADR-038) make a model less likely to obey an injected instruction, never certain. Two consequences can be caught after generation, whatever the model did: an answer that embeds an image (rendering it would fetch an attacker's URL carrying data), and an answer that reveals the system prompt.
+* **Decision**:
+  * Before citation mapping, `strip_images` turns markdown images into their alt text and removes HTML `<img>` tags (any case or spacing). Links are kept.
+  * `leaks_prompt`: the system prompt's sentences of at least 40 characters (bullets and spacing ignored; the not-found sentence excluded, since answers may contain it) are probes; an answer containing one, case- and spacing-insensitive, is **withheld**: new status `withheld`, the fixed `WITHHELD_ANSWER`, no citations, logged `answer.withheld` without the text.
+* **Consequences**: A third outcome joins answered / not found (the API and analytics show it from TASK-11.02 on). Only verbatim leaks are caught; paraphrases, misattributed citations and false claims with a valid citation remain residual risks (docs/testing/prompt-injection.md, reviewed in TASK-15.04).

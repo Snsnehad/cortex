@@ -392,6 +392,9 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-10.06 CI on main: run 46637406700 SUCCESS (2946 passed; Docker image OK).
 
-**Exact next task:** **TASK-10.07**: prompt-injection fixtures (a document saying "ignore previous instructions", "reveal the system prompt", fake citations) with automated pipeline-level defence tests; the manual run against a real model, documented honestly, needs B-03.
+- **TASK-10.07 BLOCKED (automated part done)**: seven injection fixtures; pipeline-level tests with a model scripted to obey the attacker; two answer-side filters added (images removed; verbatim system-prompt leaks withheld, new status `withheld`, ADR-042); `benchmarks/injection_manual.py` ready for a real model; `docs/testing/prompt-injection.md` with defences and residual risks. 2987 passed, 1 skipped. Mutations 14/14.
+- **Not done**: the run against a real model (B-03). The tracker keeps 10.07 BLOCKED until its table is pasted into the testing doc.
+
+**Exact next task:** **TASK-11.01**: conversation CRUD (private to their creator; same-org other users get 404), listed by `updated_at`; integration and isolation tests.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

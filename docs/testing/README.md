@@ -4,6 +4,8 @@ Test strategy and harness (TASK-02.08). Later sections: ingestion benchmark (TAS
 
 Ingestion speed and memory: [ingestion-benchmark.md](ingestion-benchmark.md) (TASK-07.07).
 
+Prompt injection: defences, fixtures, automated results and the (pending) real-model run: [prompt-injection.md](prompt-injection.md) (TASK-10.07).
+
 ## Running tests
 
 From the repository root (or the equivalent `uv run pytest …` in `backend/`):
