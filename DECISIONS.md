@@ -356,3 +356,14 @@ Format: short ADRs (context → decision → consequences). All ADRs below were 
   * `createSession(api)` holds the calls and store updates that belong together: login and register (token, then `/auth/me`; a failed profile load leaves nothing half-open), logout (signed out here even if the server cannot be told; toasts cleared), restore after a reload (refresh cookie, else signed out, also when offline), and `expired` (the client's onAuthLost: signed out, one notice if the user was signed in).
   * `src/lib/api.ts` wires the one client, the API and the session for the app.
 * **Consequences**: A reload costs one refresh request before the app knows the user. Nothing secret is ever in browser storage (tested). The last organization id in localStorage reveals only which organization a user last opened on that browser.
+
+### ADR-048 — App shell: data routes, guards that only decide what to show, shadcn Sidebar
+* **Status**: Accepted (2026-12-07, TASK-12.04)
+* **Context**: Every page needs the same frame: navigation, organization switching, notifications, and consistent loading, empty and error states, on phones and desktops.
+* **Decision**:
+  * React Router 8 with routes as data (`src/routes/routes.tsx`, mounted in tests with a memory router). `RequireAuth`: loading while the session is restored, signed out → `/login?next=<path>`, signed in → the page; `PublicOnly`: a signed-in user leaves the sign-in pages for `next`, accepted only as a same-site path (`safeNext`: no `//host`, no `https:`, no `javascript:`). Guards decide what to show; the API remains what protects data.
+  * shadcn Sidebar (Base UI): on phones (< 768 px) it is a sheet opened from the header and closed after navigating. `useIsMobile` reads the media query through `useSyncExternalStore`. Navigation: Dashboard, Knowledge bases, Chat, Settings, and Analytics for admins and owners only.
+  * Links that look like buttons are real links styled with `buttonVariants`: a Base UI Button rendering a link either warns or gives the link `role="button"`. A test fails on console errors from these pages.
+  * `ErrorBoundary` around the app, `RouteError` for route failures (404 vs anything else), `LoadingState` / `EmptyState` / `ErrorState`, a `Toaster` over the UI store (errors announced as alerts, dismissed after 5 / 6 / 10 s by kind).
+  * Pages built later say which task delivers them instead of pretending to work.
+* **Consequences**: The bundle is 537 kB (174 kB gzip), over Vite's 500 kB advisory: Base UI, the router and icons. Route-level code splitting comes with the real pages (TASK-12.06+).

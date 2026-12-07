@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- 2026-12-07 — App shell: routes with sign-in protection (returning the user to where they were going, never off-site), a sidebar with organization switcher and account menu that becomes a slide-out menu on phones, notifications, and shared loading / empty / error states with an error boundary [TASK-12.04].
 - 2026-12-07 — Frontend state: who is signed in (the access token kept in memory only and restored from the refresh cookie after a reload), the current organization (last choice remembered per user), notifications, and sign-in / sign-up / sign-out flows; an ended session signs the user out with one notice [TASK-12.03].
 - 2026-12-07 — Frontend API layer: TypeScript types generated from the API's OpenAPI document (CI fails when they drift), a fetch client that refreshes an expired session once for all waiting requests and retries them, one error type for every failure, and a service module per resource; the dev server proxies `/api` to the backend [TASK-12.02].
 - 2026-12-07 — Frontend scaffold (`frontend/`): React 19 + TypeScript + Vite, Tailwind CSS 4 and shadcn/ui, ESLint + Prettier, Vitest with Testing Library, and a non-root Nginx image; CI lints, tests and builds it and smoke-tests the image [TASK-12.01].

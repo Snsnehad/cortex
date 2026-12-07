@@ -1,13 +1,23 @@
 import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import { beforeEach, describe, expect, it, vi } from 'vitest'
+
+import { useAuthStore } from '@/stores/auth'
 
 import App from './App'
 
+const restore = vi.fn(async () => undefined)
+vi.mock('@/lib/api', () => ({ session: { restore: () => restore(), logout: vi.fn() } }))
+
 describe('App', () => {
-  it('shows the product name and what it does', () => {
+  beforeEach(() => {
+    useAuthStore.setState(useAuthStore.getInitialState(), true)
+    restore.mockClear()
+  })
+
+  it('restores the session once on load and waits for it before showing a page', () => {
     render(<App />)
 
-    expect(screen.getByRole('heading', { level: 1, name: 'Cortex' })).toBeInTheDocument()
-    expect(screen.getByText(/every answer cites its source/i)).toBeInTheDocument()
+    expect(restore).toHaveBeenCalledOnce()
+    expect(screen.getByRole('status')).toHaveTextContent('Signing you in')
   })
 })

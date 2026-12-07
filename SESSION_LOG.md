@@ -424,6 +424,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-12.03 CI on main: run 47810149274 SUCCESS (backend, frontend and images).
 
-**Exact next task:** **TASK-12.04**: app shell (React Router, protected routes, sidebar, organization switcher, toasts, error boundary, loading/empty/error components), rendering on mobile and desktop widths.
+- **TASK-12.04 COMPLETED**: app shell (routes and guards, sidebar with organization switcher and account menu, phone sheet, toasts, error boundary, state components). 82 frontend tests; mutations 16/16. Checked in the browser against the real local API at desktop and phone widths (a throwaway account with an unshown random password, the dev database's other test accounts are kept); two problems found only there were fixed. The Cortex containers were started for the check and stopped again; the preview entries added to the yenta project's .claude/launch.json were removed.
+
+**Exact next task:** **TASK-12.05**: login and registration pages with validation (field errors from the API's VALIDATION_ERROR, password policy, rate limits), component tests.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

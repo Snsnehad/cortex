@@ -17,6 +17,8 @@ export interface Toast {
 }
 
 export const MAX_TOASTS = 4
+/** How long each kind stays on screen: errors longest, so they can be read. */
+export const TOAST_MS = { success: 5000, info: 6000, error: 10000 } as const
 
 interface UiState {
   toasts: Toast[]
