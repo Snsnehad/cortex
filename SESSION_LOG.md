@@ -432,6 +432,8 @@ Newest session first. Each entry is the handoff for the next session.
 - TASK-12.05 CI on main: run 47815918283 SUCCESS (backend, frontend and images).
 - **TASK-12.06 NEEDS_REVIEW**: dashboard (`frontend/src/features/dashboard/`): totals from each knowledge base's stats, documents by status, the 5 most recent conversations, loading / error / empty states, reload on organization switch without showing a late answer from the previous one. 143 frontend tests; mutations 24/25 + 1 equivalent. Checked in the browser against the real local API (the 12.05 throwaway account, given one knowledge base, one text file and one conversation) at desktop and phone widths; two layout problems found there were fixed. Containers and preview entries started for the check and removed again. **The usage snapshot is not built**: no usage endpoint before TASK-13.01. Awaiting the owner's decision.
 
+- TASK-12.06 CI on main: run 47818619829 SUCCESS (backend, frontend and images).
+
 **Exact next task:** the owner's decision on 12.06's usage snapshot, then **TASK-12.07**: knowledge base pages.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
