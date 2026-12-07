@@ -438,6 +438,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - **TASK-12.07 COMPLETED**: knowledge base list, detail page, create / edit / delete (`frontend/src/features/knowledge-bases/`), with a shared loading hook and form pieces (ADR-049); the dashboard moved onto them. 185 frontend tests; mutations 35/35 after one survivor became a test. Checked end to end in the browser against the real local API with the throwaway account: a refused overlap, a duplicate name refused by the API, create, edit with the chunking notice, delete by typed name, not found afterwards, phone width. A throwaway knowledge base "Contracts" was created and deleted again; the dev database keeps "Employee handbook" from the 12.06 check. Containers and preview entries started for the check and removed again.
 
+- TASK-12.07 CI on main: run 47827719877 SUCCESS (backend, frontend and images).
+
 **Exact next task:** **TASK-12.08**: upload (drag and drop, several files, progress, validation messages) and the document table with live status, reprocess and delete. TASK-12.06's usage snapshot follows TASK-13.01.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
