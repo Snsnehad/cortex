@@ -415,6 +415,8 @@ Newest session first. Each entry is the handoff for the next session.
 - **B-01 resolved**: Node 26.13.1 / npm 11.20 installed by the owner.
 - **TASK-12.01 COMPLETED**: `frontend/` scaffold (React 19, Vite 8, Tailwind 4, shadcn/ui, ESLint + Prettier, Vitest), Nginx image, CI job and image smoke test. TypeScript pinned ~6.0 (typescript-eslint); oxlint from the template replaced by ESLint (ADR-045). build / test / lint pass and each catches a planted fault. node_modules ~285 MB.
 
+- TASK-12.01 CI on main: run 47806397069 SUCCESS (backend, frontend job and both images; the frontend image passed its smoke test: healthy, non-root, SPA routes, caching, headers).
+
 **Exact next task:** **TASK-12.02**: typed API layer (openapi-typescript from the backend's OpenAPI, fetch client with the access token, 401 → single-flight refresh → retry, error normalisation, service modules), with unit tests for refresh queueing and error mapping. TASK-13.01 (analytics endpoints) is also unblocked.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
