@@ -65,6 +65,9 @@ select = [
 ]
 
 [tool.ruff.lint.per-file-ignores]
+"scripts/**" = [
+    "T201",     # command-line tools print their result
+]
 "benchmarks/**" = [
     "T201",     # a benchmark prints its report
     "S311",     # seeded random text, not security
@@ -87,7 +90,7 @@ line-ending = "lf"
 # --------------------------------------------------------------------------------------
 [tool.mypy]
 python_version = "3.12"
-files = ["app", "tests", "migrations", "benchmarks"]
+files = ["app", "tests", "migrations", "benchmarks", "scripts"]
 # Generated revision files are reviewed by hand and formatted by ruff, not type-checked.
 exclude = ["migrations/versions/"]
 strict = true

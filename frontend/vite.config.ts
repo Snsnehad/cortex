@@ -10,6 +10,16 @@ export default defineConfig({
   resolve: {
     alias: { '@': path.resolve(import.meta.dirname, './src') },
   },
+  // The API must share the page's origin (refresh cookie: SameSite=Strict, Path=/api/v1/auth),
+  // so the dev server forwards /api to the backend (TASK-12.02).
+  server: {
+    proxy: {
+      '/api': {
+        target: process.env.CORTEX_API_PROXY_TARGET ?? 'http://127.0.0.1:8000',
+        changeOrigin: false,
+      },
+    },
+  },
   test: {
     environment: 'jsdom',
     setupFiles: ['./src/test/setup.ts'],

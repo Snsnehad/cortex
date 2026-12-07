@@ -417,6 +417,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-12.01 CI on main: run 47806397069 SUCCESS (backend, frontend job and both images; the frontend image passed its smoke test: healthy, non-root, SPA routes, caching, headers).
 
-**Exact next task:** **TASK-12.02**: typed API layer (openapi-typescript from the backend's OpenAPI, fetch client with the access token, 401 → single-flight refresh → retry, error normalisation, service modules), with unit tests for refresh queueing and error mapping. TASK-13.01 (analytics endpoints) is also unblocked.
+- **TASK-12.02 COMPLETED**: frontend API layer (generated OpenAPI types with CI drift checks, ApiClient with single-flight refresh, ApiError, service modules, Vite /api proxy). 27 frontend tests; mutations 23/23. openapi-typescript runs via npx (its TypeScript 5 peer conflicts with the project's TypeScript 6) with --default-non-nullable false (ADR-046).
+
+**Exact next task:** **TASK-12.03**: Zustand stores: auth (access token in memory, wired as the client's TokenStore and onAuthLost), current organization, UI/toasts; store unit tests.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

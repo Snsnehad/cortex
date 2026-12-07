@@ -336,3 +336,14 @@ Format: short ADRs (context → decision → consequences). All ADRs below were 
   * Vitest with jsdom and Testing Library (jest-dom matchers).
   * Image: Node 26.13.1 (alpine) builds; `nginxinc/nginx-unprivileged:1.29.3-alpine` serves (non-root, port 8080, `/healthz`, SPA fallback, hashed assets cached for a year, `index.html` never cached, security headers). Built and smoke-tested in CI only (no local image builds on the 6 GB development machine).
 * **Consequences**: CI gains a `frontend` job (lint, test, build) and a frontend image smoke test. `node_modules` is about 285 MB. The API origin and CSP are set with the API layer (TASK-12.02) and the deployment (Phase 16).
+
+### ADR-046 — Frontend API layer: generated types, same-origin API, single-flight refresh
+* **Status**: Accepted (2026-12-07, TASK-12.02)
+* **Context**: The SPA needs typed access to every endpoint, short-lived access tokens kept out of storage, and a refresh flow that survives many requests expiring at once. The refresh token is an httpOnly `SameSite=Strict` cookie on `Path=/api/v1/auth` and the API has no CORS middleware.
+* **Decision**:
+  * Types are generated, never written by hand: `backend/scripts/export_openapi.py` writes `frontend/src/api/openapi.json` from the app (no services needed); `npm run api:types` turns it into `schema.d.ts` with **openapi-typescript 7.13.0 run through `npx`**, because its TypeScript 5 peer conflicts with the project's TypeScript 6 and the output is a committed file. `--default-non-nullable false` keeps defaulted request fields optional. CI fails when either file drifts from the code.
+  * The API is **same-origin**: Vite's dev server proxies `/api` (target `CORTEX_API_PROXY_TARGET`, default `http://127.0.0.1:8000`), a reverse proxy does in production; requests use `credentials: 'same-origin'`.
+  * `ApiClient` (`src/api/client.ts`): bearer token from an in-memory `TokenStore`; a 401 `UNAUTHENTICATED` / `TOKEN_EXPIRED` / `INVALID_TOKEN` triggers **one shared refresh** (`POST /auth/refresh`, `X-Requested-With: cortex`) for all requests failing at once, then **one** retry each; a refused refresh clears the token and calls `onAuthLost` once; a network failure during refresh signs no one out. Auth endpoints (`auth: false`) never send the token or refresh.
+  * `ApiError` (`src/api/errors.ts`) for every failure: the API envelope (code, message, details, request id, `Retry-After`, field errors), network failures and cancellations (status 0), and responses without the envelope (generic message, never the raw body).
+  * One service module per resource (`src/api/services.ts`): the only place components get data from.
+* **Consequences**: An API change shows up as a type error in the frontend build. Each new endpoint means re-running the export and `api:types`. Deployment must serve the SPA and the API on one origin (Phase 16).

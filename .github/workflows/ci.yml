@@ -97,6 +97,9 @@ jobs:
       - name: Mypy (strict)
         run: uv run mypy
 
+      - name: OpenAPI document matches the code (frontend types are generated from it)
+        run: uv run python -m scripts.export_openapi --check
+
       - name: Wait for Qdrant
         run: |
           for _ in $(seq 1 30); do
@@ -130,6 +133,11 @@ jobs:
 
       - name: Install dependencies (locked)
         run: npm ci --no-fund --no-audit
+
+      - name: API types match the OpenAPI document
+        run: |
+          npm run api:types
+          git diff --exit-code -- src/api/schema.d.ts
 
       - name: Lint (ESLint + Prettier)
         run: npm run lint
