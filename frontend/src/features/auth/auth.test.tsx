@@ -21,6 +21,15 @@ import {
 const login = vi.fn()
 const register = vi.fn()
 vi.mock('@/lib/api', () => ({
+  // The dashboard at / loads these; an empty organization is enough here.
+  api: {
+    knowledgeBases: {
+      list: () => Promise.resolve({ items: [], has_more: false, next_cursor: null }),
+    },
+    conversations: {
+      list: () => Promise.resolve({ items: [], has_more: false, next_cursor: null }),
+    },
+  },
   session: {
     login: (...args: unknown[]) => login(...args),
     register: (...args: unknown[]) => register(...args),

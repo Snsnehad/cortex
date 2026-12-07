@@ -16,7 +16,18 @@ import { TOAST_MS, useUiStore } from '@/stores/ui'
 import { routes } from './routes'
 
 const logout = vi.fn(async () => undefined)
-vi.mock('@/lib/api', () => ({ session: { logout: () => logout(), restore: vi.fn() } }))
+vi.mock('@/lib/api', () => ({
+  // The dashboard at / loads these; an empty organization is enough here.
+  api: {
+    knowledgeBases: {
+      list: () => Promise.resolve({ items: [], has_more: false, next_cursor: null }),
+    },
+    conversations: {
+      list: () => Promise.resolve({ items: [], has_more: false, next_cursor: null }),
+    },
+  },
+  session: { logout: () => logout(), restore: vi.fn() },
+}))
 
 const USER: Schemas['UserOut'] = {
   id: 'user-1',

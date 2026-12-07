@@ -1,7 +1,7 @@
 /**
  * Pages of the shell (TASK-12.04). Each page that later tasks build says so plainly instead of
- * pretending to work: dashboard (12.06), knowledge bases (12.07),
- * chat (12.09), analytics (12.10) and settings (12.11).
+ * pretending to work: knowledge bases (12.07), chat (12.09), analytics (12.10) and
+ * settings (12.11). The dashboard lives in features/dashboard (12.06).
  */
 
 import { Link } from 'react-router'
@@ -27,7 +27,6 @@ function Upcoming({ title, task }: { title: string; task: string }) {
   )
 }
 
-export const DashboardPage = () => <Upcoming title="Dashboard" task="TASK-12.06" />
 export const KnowledgeBasesPage = () => <Upcoming title="Knowledge bases" task="TASK-12.07" />
 export const ChatPage = () => <Upcoming title="Chat" task="TASK-12.09" />
 export const AnalyticsPage = () => <Upcoming title="Analytics" task="TASK-12.10" />

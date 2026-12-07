@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- 2026-12-07 — Dashboard: knowledge bases, documents by status, passages indexed and storage used across the organization, and your most recent conversations; a usage card waits for the analytics endpoint; owners and admins are offered to create the first knowledge base [TASK-12.06].
 - 2026-12-07 — Sign-in and registration pages: the password rules are checked as you submit (the same as the API's), errors from the server appear next to the field they concern, a wrong password gives one message that does not say which field was wrong, too many attempts say when to try again, and an email already registered offers to sign in instead [TASK-12.05].
 - 2026-12-07 — App shell: routes with sign-in protection (returning the user to where they were going, never off-site), a sidebar with organization switcher and account menu that becomes a slide-out menu on phones, notifications, and shared loading / empty / error states with an error boundary [TASK-12.04].
 - 2026-12-07 — Frontend state: who is signed in (the access token kept in memory only and restored from the refresh cookie after a reload), the current organization (last choice remembered per user), notifications, and sign-in / sign-up / sign-out flows; an ended session signs the user out with one notice [TASK-12.03].

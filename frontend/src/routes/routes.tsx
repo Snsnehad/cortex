@@ -5,17 +5,11 @@ import type { RouteObject } from 'react-router'
 import { RouteError } from '@/components/error-boundary'
 import { LoginPage } from '@/features/auth/login-page'
 import { RegisterPage } from '@/features/auth/register-page'
+import { DashboardPage } from '@/features/dashboard/dashboard-page'
 
 import { PublicOnly, RequireAuth } from './guards'
 import { AppLayout } from './layout'
-import {
-  AnalyticsPage,
-  ChatPage,
-  DashboardPage,
-  KnowledgeBasesPage,
-  NotFoundPage,
-  SettingsPage,
-} from './pages'
+import { AnalyticsPage, ChatPage, KnowledgeBasesPage, NotFoundPage, SettingsPage } from './pages'
 
 export const routes: RouteObject[] = [
   {
