@@ -3,6 +3,8 @@
 import type { RouteObject } from 'react-router'
 
 import { RouteError } from '@/components/error-boundary'
+import { LoginPage } from '@/features/auth/login-page'
+import { RegisterPage } from '@/features/auth/register-page'
 
 import { PublicOnly, RequireAuth } from './guards'
 import { AppLayout } from './layout'
@@ -11,9 +13,7 @@ import {
   ChatPage,
   DashboardPage,
   KnowledgeBasesPage,
-  LoginPage,
   NotFoundPage,
-  RegisterPage,
   SettingsPage,
 } from './pages'
 
