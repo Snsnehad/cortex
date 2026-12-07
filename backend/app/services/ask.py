@@ -29,11 +29,11 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from typing import Any
 
-from sqlalchemy import select
+from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.config import Settings
-from app.core.errors import UpstreamUnavailableError
+from app.core.errors import ConflictError, UpstreamUnavailableError
 from app.core.logging import get_logger
 from app.core.tenancy import OrgContext
 from app.models import (
@@ -73,6 +73,11 @@ _OUTCOMES = {
     AnswerStatus.WITHHELD: AnswerOutcome.WITHHELD,
 }
 _ROLES: dict[MessageRole, Role] = {MessageRole.USER: "user", MessageRole.ASSISTANT: "assistant"}
+
+
+class ConversationFullError(ConflictError):
+    default_code = "CONVERSATION_FULL"
+    default_message = "This conversation has reached its message limit. Start a new conversation."
 
 
 class LLMUnavailableHttpError(UpstreamUnavailableError):
@@ -125,6 +130,7 @@ class AskService:
     ) -> AskResult:
         conversation = await ConversationService(self._session).get(ctx, conversation_id)
         config = RetrievalConfig.from_settings(self._settings.rag).with_overrides(**overrides)
+        await self._check_room(conversation.id)
         question = content.strip()
         first_question = not await self._has_messages(conversation.id)
         history = await self._history(conversation.id)
@@ -165,6 +171,21 @@ class AskService:
         )
 
     # --- steps ------------------------------------------------------------------------------
+
+    async def _check_room(self, conversation_id: uuid.UUID) -> None:
+        """Room for a question and its answer (TASK-11.05). The conversation row stays locked
+        until the question is committed, so simultaneous questions are counted one after the
+        other and cannot together pass the limit."""
+        await self._session.execute(
+            select(Conversation.id).where(Conversation.id == conversation_id).with_for_update()
+        )
+        count = await self._session.scalar(
+            select(func.count())
+            .select_from(Message)
+            .where(Message.conversation_id == conversation_id)
+        )
+        if (count or 0) + 2 > self._settings.chat.max_messages_per_conversation:
+            raise ConversationFullError
 
     async def _has_messages(self, conversation_id: uuid.UUID) -> bool:
         found = await self._session.scalar(

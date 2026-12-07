@@ -46,6 +46,10 @@ class RateLimitGuard:
         self.register_ip = RateLimitPolicy("register_ip", config.register_per_ip_per_hour, 3600)
         self.upload_user = RateLimitPolicy("upload_user", config.upload_per_user_per_hour, 3600)
         self.search_user = RateLimitPolicy("search_user", config.search_per_user_per_minute, 60)
+        self.ask_user_minute = RateLimitPolicy(
+            "ask_user_minute", config.ask_per_user_per_minute, 60
+        )
+        self.ask_user_hour = RateLimitPolicy("ask_user_hour", config.ask_per_user_per_hour, 3600)
 
     async def check(
         self, policy: RateLimitPolicy, identity: str, *, fail_closed: bool = True

@@ -408,6 +408,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-11.04 CI on main: run 47060799371 SUCCESS (3062 passed; Docker image OK).
 
-**Exact next task:** **TASK-11.05**: rate limit on asking (per user), maximum question length, per-conversation message cap; tests.
+- **TASK-11.05 COMPLETED; PHASE 11 COMPLETE** (11.03 streaming is an optional stretch, not started): asking is limited to 10/min and 120/h per user (fails closed when Redis is down) and 200 messages per conversation, counted under a row lock so simultaneous questions cannot pass the cap. 3068 passed, 1 skipped (rerun after Docker Desktop had stopped mid-run; it could only restart once memory allowed: WSL reported ERROR_NO_SYSTEM_RESOURCES on this 5.9 GB machine). Mutations 9/9.
+
+**Exact next task:** **TASK-13.01**: analytics endpoints (usage and cost per day, latency percentiles, questions per day, not-found rate from `messages.answer_status`). Phase 12 (frontend) is BLOCKED on B-01 (Node.js not installed); TASK-10.07's real-model run waits for B-03 (an LLM key).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

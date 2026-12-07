@@ -306,8 +306,17 @@ class RateLimitSettings(BaseModel):
     upload_per_user_per_hour: int = Field(default=30, ge=1)
     # Searches per user per minute (TASK-08.05): each one embeds a question.
     search_per_user_per_minute: int = Field(default=60, ge=1)
+    # Questions per user (TASK-11.05): each one calls the language model, so it costs money.
+    # Fails closed when Redis is down (503): this is the only per-user brake on that cost.
+    ask_per_user_per_minute: int = Field(default=10, ge=1)
+    ask_per_user_per_hour: int = Field(default=120, ge=1)
     # How long a rate-limit check may wait for Redis before giving up.
     redis_timeout_seconds: float = Field(default=0.5, gt=0, le=5)
+
+
+class ChatSettings(BaseModel):
+    # Messages (questions and answers) per conversation (TASK-11.05); then start a new one.
+    max_messages_per_conversation: int = Field(default=200, ge=2, le=10_000)
 
 
 class ModelPrice(BaseModel):
@@ -368,6 +377,7 @@ class Settings(BaseSettings):
     ingestion: IngestionSettings = Field(default_factory=IngestionSettings)
     metrics: MetricsSettings = Field(default_factory=MetricsSettings)
     pricing: PricingSettings = Field(default_factory=PricingSettings)
+    chat: ChatSettings = Field(default_factory=ChatSettings)
 
     @model_validator(mode="before")
     @classmethod

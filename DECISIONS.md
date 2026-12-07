@@ -316,3 +316,12 @@ Format: short ADRs (context → decision → consequences). All ADRs below were 
   * `retrieval_trace` holds ids, ranks, scores, stage timings and counts: never document text or the question. Query-embedding tokens are estimated (the provider does not report them; free locally).
   * API tests use the scripted fake LLM (`api_app` fixture), never a real model.
 * **Consequences**: Every question has an answer row (complete or failed) for history and analytics; the not-found rate is a plain column query. The request holds a database session across the model call (released between statements by the pool); the per-user rate limit comes in TASK-11.05.
+
+### ADR-044 — Limits on asking: per-user rate failing closed, a locked per-conversation cap
+* **Status**: Accepted (2026-12-03, TASK-11.05)
+* **Context**: Every question calls the language model (and, for follow-ups, twice): it is the one endpoint whose abuse costs money directly. Conversations also need a bound, for history size and for the condensation window.
+* **Decision**:
+  * Two per-user policies, 10 per minute and 120 per hour (`rate_limit.ask_per_user_*`), checked before anything else; over the limit → 429 with `Retry-After`. Unlike search and uploads, which fail open, asking **fails closed** when Redis is down (503 `RATE_LIMIT_UNAVAILABLE`): this limit is the only per-user brake on model cost.
+  * At most `chat.max_messages_per_conversation` (200) messages, failed answers included; a question that would not fit with its answer → 409 `CONVERSATION_FULL` before anything is stored. The count runs under `SELECT ... FOR UPDATE` on the conversation row, held until the question is committed, so simultaneous questions are counted one after the other.
+  * The question length limit (2000 characters, the search limit) has applied since TASK-11.02.
+* **Consequences**: Chat is unavailable while Redis is down (the broker is down then too). Two checks in a row mean a request refused by the hourly limit has still used one minute slot (harmless). The row lock serialises questions within one conversation only for the few milliseconds before the question is committed.

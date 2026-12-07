@@ -3,7 +3,7 @@
 > Source of truth for **status**. Definitions and completion conditions live in [PROJECT_PLAN.md](PROJECT_PLAN.md).
 > A task is `COMPLETED` only when: implementation finished, relevant tests **executed and passing**, acceptance criteria met, docs updated.
 > Statuses: `NOT_STARTED` · `IN_PROGRESS` · `BLOCKED` · `COMPLETED` · `NEEDS_REVIEW`
-> Last updated: 2026-12-03 (Session 2, after TASK-11.04)
+> Last updated: 2026-12-03 (Session 2, after TASK-11.05)
 
 ## Summary
 
@@ -20,7 +20,7 @@
 | PHASE-08 | Dense & sparse retrieval | COMPLETED | 6 / 6 (08.06 added for P-6) |
 | PHASE-09 | Hybrid & reranking | COMPLETED | 4 / 4 |
 | PHASE-10 | RAG & LLM | IN_PROGRESS | 6 / 7 |
-| PHASE-11 | Chat & conversations | IN_PROGRESS | 3 / 4 (+1 stretch) |
+| PHASE-11 | Chat & conversations | COMPLETED | 4 / 4 (+1 stretch not started) |
 | PHASE-12 | Frontend | NOT_STARTED | 0 / 12 |
 | PHASE-13 | Analytics & monitoring | NOT_STARTED | 0 / 3 (+1 stretch) |
 | PHASE-14 | Testing & performance | NOT_STARTED | 0 / 7 |
@@ -28,8 +28,8 @@
 | PHASE-16 | Production deployment | NOT_STARTED | 0 / 5 |
 | PHASE-17 | Documentation & portfolio | NOT_STARTED | 0 / 4 |
 
-**Current task:** none (TASK-11.04 completed; TASK-10.07 BLOCKED on B-03 for its real-model run).
-**Next task:** TASK-11.05 (rate limit on asking, maximum question length, per-conversation message cap). TASK-11.03 (SSE streaming) is a stretch.
+**Current task:** none (Phase 11 complete; TASK-10.07 BLOCKED on B-03 for its real-model run; TASK-11.03 streaming is an optional stretch).
+**Next task:** TASK-13.01 (analytics endpoints: usage, cost, latency percentiles, not-found rate). Phase 12 (frontend) is BLOCKED on B-01 (Node.js not installed).
 
 ## Known blockers
 
@@ -186,7 +186,7 @@ Column key: **Dep** = dependencies · **Files** = created/modified · **Tests** 
 | TASK-11.02 | Ask endpoint | COMPLETED | 11.01, 10.04 | app/services/ask.py (AskService, AskServices, LLM_UNAVAILABLE, FAILED_ANSWER, title_from), POST /orgs/{org_id}/conversations/{conversation_id}/messages, app/schemas/messages.py (AskRequest, MessageOut, CitationOut, latency, usage), models AnswerOutcome + messages.answer_status / no_valid_citations + CHECK, migration 5b1f0c3d2e91 (hand-written: the dev DB was a revision behind; drift and stairway tests pass), api_app uses FakeLLM, isolation registry (+1), DATABASE_DESIGN, API_SPECIFICATION, ADR-043 | tests/integration/test_ask_api.py (24), test_tenant_isolation (+3 probes), test_migrations | ruff · mypy · pytest 3052 passed, 1 skipped · a first question answered end to end with real retrieval: citation to payroll.pdf with page, section, snippet; outcome, flag, model, prompt version, latencies, usage and cost 0 (local + fake); one model call; title from the question; trace without document text or the question; QUERY_EMBEDDING + LLM_COMPLETION events tied to the answer · follow-up condensed from the history, answered from the rewrite, QUERY_REWRITE recorded, title unchanged · a given title kept · empty knowledge base: not found, no model call · model not-found, uncited (flagged), fabricated [S9] dropped · model unavailable or refusing: 503 LLM_UNAVAILABLE, question kept with its standalone query, FAILED answer with the error class, no usage · failed rewrite → failed answer · failed answers left out of later history · blank, too long, rerank where disabled, unknown option or field: 422 with nothing stored and no model call · options reach retrieval (sparse, final_k 1, no embedding) · another member's conversation: 404, nothing stored · question and answer never logged · CHECK refuses an outcome on a user message · mutations: 20 of 23 killed, 2 equivalent (the history LIMIT only saves work, the condenser trims to the same last N; one mutation was a no-op), 1 redundant second activity bump removed; 4 survivors at first became tests (a conversation renamed back to the default keeps that name, history oldest first, a database error mid-answer still records the failure thanks to the rollback, a rewrite before a failed answer is counted) | Rate limit on asking: TASK-11.05. |
 | TASK-11.03 | *(stretch)* SSE streaming | NOT_STARTED | 11.02 | | | | Stretch |
 | TASK-11.04 | History + delete | COMPLETED | 11.02 | GET /orgs/{org_id}/conversations/{conversation_id}/messages, ConversationService.messages (keyset oldest first; citations and per-message cost in one query each; cost filtered by organization), MessageOut.from_domain takes a cost total (ask route sums its events), isolation registry (+1), API_SPECIFICATION (delete was done in 11.01) | tests/integration/test_history_api.py (6), test_tenant_isolation (+3 probes) | ruff · mypy · pytest 3061 passed, 1 skipped · four messages oldest first with every field: user (standalone query, no latency/usage/citations), answer (outcome, flag, model, citations sorted by marker with every field, latency, tokens and summed cost 0.000527), failed answer (status FAILED, cost 0) · pages of three and one, none lost; the cursor refused on another conversation · empty history · a citation without a document link shows its snapshot · the org's owner and admin get exactly the unknown-id 404; outsider refused; anonymous 401 · another organization's usage event on the same message id is not counted · mutations: 10 of 11 killed, 1 redundant line removed (citations were sorted in SQL and in the schema; the schema sort is kept) | Found while testing: `Result.tuples()` is deprecated in SQLAlchemy 2.1 (warnings are errors in tests); rows unpack directly. |
-| TASK-11.05 | Ask rate limits & caps | NOT_STARTED | 11.02, 03.07 | | | | |
+| TASK-11.05 | Ask rate limits & caps | COMPLETED | 11.02, 03.07 | settings rate_limit.ask_per_user_per_minute (10) / _per_hour (120), chat.max_messages_per_conversation (200) + .env.example; RateLimitGuard ask_user_minute / ask_user_hour; ask route checks both (fail closed); AskService._check_room (count under FOR UPDATE on the conversation) → 409 CONVERSATION_FULL; API_SPECIFICATION, ADR-044 | tests/integration/test_ask_limits.py (7); question length: test_ask_api (since 11.02) | ruff · mypy · pytest 3068 passed, 1 skipped · minute and hour limits: 2 allowed then 429 RATE_LIMITED with Retry-After, refused questions not stored, another user unaffected · Redis down → 503 RATE_LIMIT_UNAVAILABLE, nothing stored · defaults 10 / 120 / 200 · a full conversation refuses with 409 CONVERSATION_FULL, a new one has room · failed answers count towards the cap · two simultaneous questions with room for one: exactly one 201 and one 409, four messages (10 of 10 repeated runs) · mutations: 9 of 9 killed (incl. removing the row lock: the simultaneous test catches it) | An early test command ran past 400 s; investigated: every test passes alone and together (10/10 repeats of the concurrency test, file in 11 s); the time went to a cold mypy run and the first model load, not a hang. |
 
 ### PHASE-12 — Frontend
 

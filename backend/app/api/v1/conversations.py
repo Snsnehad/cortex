@@ -13,6 +13,7 @@ from fastapi import APIRouter, Depends, Query, Request, Response, status
 from app.dependencies.database import DbSession
 from app.dependencies.orgs import OrgContextDep
 from app.dependencies.pagination import CursorCodecDep, PageParams
+from app.dependencies.rate_limit import RateLimitsDep
 from app.dependencies.settings import SettingsDep
 from app.schemas.conversations import ConversationCreate, ConversationOut, ConversationRename
 from app.schemas.messages import AskRequest, AskResponse, MessageOut
@@ -89,9 +90,14 @@ async def ask(
     session: DbSession,
     settings: SettingsDep,
     request: Request,
+    rate_limits: RateLimitsDep,
 ) -> AskResponse:
     """Ask a question (TASK-11.02): the answer, its citations, latencies and cost. On a model
     failure the question is kept with a FAILED answer, and 503 LLM_UNAVAILABLE is returned."""
+    # Per user, minute and hour (TASK-11.05). Fails closed: each question costs model calls.
+    user = str(ctx.user_id)
+    await rate_limits.check(rate_limits.ask_user_minute, user)
+    await rate_limits.check(rate_limits.ask_user_hour, user)
     state = request.app.state
     services = AskServices(
         embedder=state.embedder,
