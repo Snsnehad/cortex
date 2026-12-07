@@ -422,6 +422,8 @@ Newest session first. Each entry is the handoff for the next session.
 - TASK-12.02 CI on main: run 47808953779 SUCCESS (backend 3069 passed with the OpenAPI drift check; frontend 27 tests and the type drift check; images OK).
 - **TASK-12.03 COMPLETED**: Zustand stores (auth with the token in memory, organization remembered per user, toasts) and the session flows, wired to the API client (`src/lib/api.ts`). 50 frontend tests; mutations 17/18 + 1 equivalent (ADR-047).
 
+- TASK-12.03 CI on main: run 47810149274 SUCCESS (backend, frontend and images).
+
 **Exact next task:** **TASK-12.04**: app shell (React Router, protected routes, sidebar, organization switcher, toasts, error boundary, loading/empty/error components), rendering on mobile and desktop widths.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
