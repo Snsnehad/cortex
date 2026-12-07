@@ -347,3 +347,12 @@ Format: short ADRs (context → decision → consequences). All ADRs below were 
   * `ApiError` (`src/api/errors.ts`) for every failure: the API envelope (code, message, details, request id, `Retry-After`, field errors), network failures and cancellations (status 0), and responses without the envelope (generic message, never the raw body).
   * One service module per resource (`src/api/services.ts`): the only place components get data from.
 * **Consequences**: An API change shows up as a type error in the frontend build. Each new endpoint means re-running the export and `api:types`. Deployment must serve the SPA and the API on one origin (Phase 16).
+
+### ADR-047 — Frontend state: token in memory only, last organization remembered by id
+* **Status**: Accepted (2026-12-07, TASK-12.03)
+* **Context**: The SPA needs to know who is signed in, which organization they work in, and what to tell them; the access token must not outlive the page where a script could read it.
+* **Decision**:
+  * Zustand stores (`src/stores/`): `auth` (status unknown / signed-in / signed-out, the access token **in memory only**, user, memberships; it is the API client's TokenStore), `org` (current organization: the last choice is kept per user in localStorage as an id only, reused only while still a membership, else the first membership; blocked storage is ignored), `ui` (toasts, at most four, newest kept; `errorToast` shows the API's message and the request id).
+  * `createSession(api)` holds the calls and store updates that belong together: login and register (token, then `/auth/me`; a failed profile load leaves nothing half-open), logout (signed out here even if the server cannot be told; toasts cleared), restore after a reload (refresh cookie, else signed out, also when offline), and `expired` (the client's onAuthLost: signed out, one notice if the user was signed in).
+  * `src/lib/api.ts` wires the one client, the API and the session for the app.
+* **Consequences**: A reload costs one refresh request before the app knows the user. Nothing secret is ever in browser storage (tested). The last organization id in localStorage reveals only which organization a user last opened on that browser.

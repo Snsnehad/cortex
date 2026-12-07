@@ -3,7 +3,7 @@
 > Source of truth for **status**. Definitions and completion conditions live in [PROJECT_PLAN.md](PROJECT_PLAN.md).
 > A task is `COMPLETED` only when: implementation finished, relevant tests **executed and passing**, acceptance criteria met, docs updated.
 > Statuses: `NOT_STARTED` · `IN_PROGRESS` · `BLOCKED` · `COMPLETED` · `NEEDS_REVIEW`
-> Last updated: 2026-12-07 (Session 2, after TASK-12.02)
+> Last updated: 2026-12-07 (Session 2, after TASK-12.03)
 
 ## Summary
 
@@ -21,7 +21,7 @@
 | PHASE-09 | Hybrid & reranking | COMPLETED | 4 / 4 |
 | PHASE-10 | RAG & LLM | IN_PROGRESS | 6 / 7 |
 | PHASE-11 | Chat & conversations | COMPLETED | 4 / 4 (+1 stretch not started) |
-| PHASE-12 | Frontend | IN_PROGRESS | 2 / 12 |
+| PHASE-12 | Frontend | IN_PROGRESS | 3 / 12 |
 | PHASE-13 | Analytics & monitoring | NOT_STARTED | 0 / 3 (+1 stretch) |
 | PHASE-14 | Testing & performance | NOT_STARTED | 0 / 7 |
 | PHASE-15 | Security & prod readiness | NOT_STARTED | 0 / 5 |
@@ -29,7 +29,7 @@
 | PHASE-17 | Documentation & portfolio | NOT_STARTED | 0 / 4 |
 
 **Current task:** none (Phase 11 complete; TASK-10.07 BLOCKED on B-03 for its real-model run; TASK-11.03 streaming is an optional stretch).
-**Next task:** TASK-12.03 (Zustand stores: auth with the access token in memory, current organization, UI/toasts). TASK-13.01 (analytics endpoints) is also unblocked.
+**Next task:** TASK-12.04 (app shell: router, protected routes, sidebar, organization switcher, toasts, error boundary, loading/empty/error components). TASK-13.01 (analytics endpoints) is also unblocked.
 
 ## Known blockers
 
@@ -194,7 +194,7 @@ Column key: **Dep** = dependencies · **Files** = created/modified · **Tests** 
 |---|---|---|---|---|---|---|---|
 | TASK-12.01 | Node + Vite/Tailwind/shadcn scaffold | COMPLETED | B-01 (resolved) | frontend/ (create-vite React-TS: React 19, Vite 8; Tailwind 4 via @tailwindcss/vite; shadcn/ui init with Button, cn, theme variables; @ alias; ESLint flat config + Prettier; Vitest + jsdom + Testing Library; minimal Cortex start page), frontend/Dockerfile + nginx.conf + .dockerignore, CI job `frontend` + frontend image build and smoke test, README, TECH_STACK, ADR-045 | src/App.test.tsx (1), src/components/ui/button.test.tsx (2) | `npm run build` ✓ (tsc -b + vite; 219 kB JS, 69 kB gzip) · `npm test` ✓ 3 passed · `npm run lint` ✓ (0 ESLint warnings, Prettier clean) · each check proven to catch a planted fault: unused variable (ESLint), formatting (Prettier), type error (tsc), wrong text (Vitest) · workflow YAML parses; the image is built and smoke-tested in CI only (health, non-root, SPA deep link, no-cache index, one-year assets, 404 for a missing asset, security headers) | TypeScript pinned ~6.0 (typescript-eslint supports < 6.1); the template's oxlint replaced by ESLint per the approved stack. node_modules ~285 MB (git-ignored). |
 | TASK-12.02 | Typed API layer + refresh handling | COMPLETED | 12.01 | backend/scripts/export_openapi.py (write / --check), frontend/src/api/ (openapi.json + generated schema.d.ts; client.ts: ApiClient, TokenStore, single-flight refresh; errors.ts: ApiError; services.ts: auth, organizations, knowledge bases, documents, search, conversations; index.ts), `npm run api:types` (openapi-typescript 7.13.0 via npx, --default-non-nullable false), Vite dev proxy for /api, CI drift checks for both generated files, ruff/mypy now cover backend/scripts, README, ADR-046 | src/api/client.test.ts (21), src/api/services.test.ts (3) | lint ✓ · build ✓ (tsc -b) · 27 frontend tests ✓ · backend ruff + mypy (251 files) ✓ · export --check ✓ · bearer token, JSON body, query (empty values dropped), same-origin credentials, base URL, multipart FormData, no token on auth calls, 204 · error envelope (code, message, details, request id), field errors, Retry-After, HTML 502 → generic message, unreadable 200, network failure and abort (status 0) · expired token → one refresh with X-Requested-With and no bearer → retry with the new token · reload without a token restored from the cookie · four simultaneous failures share one refresh (1 refresh, 4 retries) · a later expiry starts a new refresh · refused refresh: token cleared, onAuthLost once, original errors, no retries · a retried request is never retried twice · no refresh for login errors, unauthenticated calls or non-token 401s · network failure during refresh signs no one out · services: method and path for every resource, ids URL-encoded, upload in the part "file", login/logout without the token · mutations: 23 of 23 killed (2 needed sharper tests: the generic 502 message, URL encoding) | The backend suite was not rerun locally for this task (no backend app code changed; CI runs it). |
-| TASK-12.03 | Zustand stores | NOT_STARTED | 12.01 | | | | |
+| TASK-12.03 | Zustand stores | COMPLETED | 12.01 | frontend/src/stores/ (auth.ts: useAuthStore + authTokenStore; org.ts: useOrgStore, currentMembership, last organization per user; ui.ts: useUiStore toasts, errorToast; session.ts: createSession login / register / logout / restore / expired), src/lib/api.ts (app client, api, session wiring), zustand 5.1, ADR-047 | src/stores/stores.test.ts (22), src/lib/api.test.ts (1) | lint ✓ · build ✓ · 50 frontend tests ✓ · auth: unknown → signed-in with token, user and memberships; sign-out forgets all; it is the client's token store · org: first membership by default; last choice remembered per user and reused only while still a member; another user's choice ignored; switching to a non-membership refused and not stored; none without memberships; blocked storage ignored; current membership and role · toasts: unique ids, dismiss, only the newest four, error toast with the API message and request id · session: login and register load the profile and pick an organization; a refused login or failed profile load leaves nothing behind and rethrows; logout clears everything even when the server cannot be reached; reload restores from the cookie, or signs out when refused or offline; an ended session signs out with one notice; the token is never in localStorage, sessionStorage or document.cookie · wiring: the real client sends the stored token and a refused refresh signs the user out with one notice · mutations: 17 of 18 killed, 1 equivalent (a mutation that changed nothing) |  |
 | TASK-12.04 | App shell | NOT_STARTED | 12.02, 12.03 | | | | |
 | TASK-12.05 | Auth pages | NOT_STARTED | 12.04 | | | | |
 | TASK-12.06 | Dashboard | NOT_STARTED | 12.04 | | | | |
