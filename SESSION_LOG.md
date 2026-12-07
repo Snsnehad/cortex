@@ -429,6 +429,8 @@ Newest session first. Each entry is the handoff for the next session.
 - TASK-12.04 CI on main: run 47813785466 SUCCESS (backend, frontend and images).
 - **TASK-12.05 COMPLETED**: sign-in and registration pages (`frontend/src/features/auth/`): the password policy mirrored from ADR-021, API errors placed next to their fields or above the form, a wrong password never revealing which field was wrong, rate limits with the retry time, an already-registered email offering sign-in. 112 frontend tests; mutations 23/24 + 1 equivalent. Checked in the browser against the real local API with a throwaway `@example.com` account (the API refuses `.test`). The Cortex containers were started for the check and stopped again; the preview entries added to the yenta project's .claude/launch.json were removed. No new ADR: the pages follow ADR-021 and ADR-047/048.
 
+- TASK-12.05 CI on main: run 47815918283 SUCCESS (backend, frontend and images).
+
 **Exact next task:** **TASK-12.06**: dashboard.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
