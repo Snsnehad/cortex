@@ -436,6 +436,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - **Owner's decision (2026-12-07)**: keep TASK-12.06 open (IN_PROGRESS, now also depending on 13.01) until the usage snapshot can be built on TASK-13.01's analytics endpoint.
 
-**Exact next task:** **TASK-12.07**: knowledge base pages (list, create, edit, delete, detail). TASK-12.06's usage snapshot follows TASK-13.01.
+- **TASK-12.07 COMPLETED**: knowledge base list, detail page, create / edit / delete (`frontend/src/features/knowledge-bases/`), with a shared loading hook and form pieces (ADR-049); the dashboard moved onto them. 185 frontend tests; mutations 35/35 after one survivor became a test. Checked end to end in the browser against the real local API with the throwaway account: a refused overlap, a duplicate name refused by the API, create, edit with the chunking notice, delete by typed name, not found afterwards, phone width. A throwaway knowledge base "Contracts" was created and deleted again; the dev database keeps "Employee handbook" from the 12.06 check. Containers and preview entries started for the check and removed again.
+
+**Exact next task:** **TASK-12.08**: upload (drag and drop, several files, progress, validation messages) and the document table with live status, reprocess and delete. TASK-12.06's usage snapshot follows TASK-13.01.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

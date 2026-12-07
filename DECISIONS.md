@@ -367,3 +367,13 @@ Format: short ADRs (context → decision → consequences). All ADRs below were 
   * `ErrorBoundary` around the app, `RouteError` for route failures (404 vs anything else), `LoadingState` / `EmptyState` / `ErrorState`, a `Toaster` over the UI store (errors announced as alerts, dismissed after 5 / 6 / 10 s by kind).
   * Pages built later say which task delivers them instead of pretending to work.
 * **Consequences**: The bundle is 537 kB (174 kB gzip), over Vite's 500 kB advisory: Base UI, the router and icons. Route-level code splitting comes with the real pages (TASK-12.06+).
+
+### ADR-049 — Loading page data with one small hook, not a data-fetching library
+* **Status**: Accepted (2026-12-07, TASK-12.07)
+* **Context**: The dashboard, the knowledge base list and its detail page each load data for the current organization. Each must show loading at once when the organization changes, never show a late answer for the previous one, offer a retry, and update in place after an edit or "show more".
+* **Decision**:
+  * `useRequest(key, load)` (`src/hooks/use-request.ts`): a result belongs to the request that produced it (key + attempt); any other is shown as loading; `retry` loads again; `update` changes the loaded data. The key is the organization id (plus the resource id where there is one).
+  * Mutations call the service modules directly and update the page with what the API returns; nothing is cached between pages.
+  * Shared pieces used by more than one feature live outside it: `useMembership` (current organization, role, `canManage` for OWNER and ADMIN), `components/form.tsx` (Field, FormAlert), `lib/form-errors.ts` (API field errors by `loc`; characters counted as code points like the API), `lib/format.ts`, `lib/document-status.ts`.
+  * Destructive actions confirm in an alert dialog; deleting a knowledge base requires typing its name, and one already gone counts as deleted.
+* **Consequences**: No extra dependency (TanStack Query would add caching, background refetching and deduplication). Each page fetches when shown; revisit if pages start sharing data or need polling beyond document status (TASK-12.08).

@@ -8,13 +8,14 @@
  */
 
 import type { ApiError } from '@/api'
+import { apiFieldErrors, type FieldErrors } from '@/lib/form-errors'
+
+export type { FieldErrors }
 
 export const PASSWORD_MIN = 12
 export const PASSWORD_MAX = 128
 export const NAME_MAX = 200
 export const EMAIL_TAKEN_MESSAGE = 'An account with this email already exists.'
-
-export type FieldErrors<F extends string> = Partial<Record<F, string>>
 
 export interface LoginValues {
   email: string
@@ -99,14 +100,7 @@ export function formErrors<F extends string>(
     const when = wait ? `in ${wait} second${wait === 1 ? '' : 's'}` : 'later'
     return { fields: {}, form: `Too many attempts. Please try again ${when}.` }
   }
-  const fields: FieldErrors<F> = {}
-  for (const fieldError of error.fieldErrors) {
-    const name = fieldError.loc[fieldError.loc.length - 1]
-    if (typeof name === 'string' && (fieldNames as readonly string[]).includes(name)) {
-      const key = name as F
-      fields[key] = fields[key] ? `${fields[key]} ${fieldError.msg}` : fieldError.msg
-    }
-  }
+  const fields = apiFieldErrors(error, fieldNames)
   if (Object.keys(fields).length > 0) return { fields, form: null }
   return { fields: {}, form: error.message }
 }

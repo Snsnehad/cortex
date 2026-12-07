@@ -6,11 +6,13 @@
 
 import type { Api, Schemas } from '@/api'
 
+export { formatBytes, timeAgo } from '@/lib/format'
+
 type KnowledgeBase = Schemas['KnowledgeBaseOut']
 
-/** Statuses a user can see; DELETING documents are on their way out and not counted. */
-export const VISIBLE_STATUSES = ['READY', 'PROCESSING', 'PENDING', 'FAILED'] as const
-export type VisibleStatus = (typeof VISIBLE_STATUSES)[number]
+import { VISIBLE_STATUSES, type VisibleStatus } from '@/lib/document-status'
+
+export { VISIBLE_STATUSES, type VisibleStatus }
 
 /** Knowledge bases read at most (100 per page): enough for a dashboard, and bounded. */
 export const MAX_KNOWLEDGE_BASE_PAGES = 10
@@ -62,42 +64,4 @@ export async function loadDashboard(api: Api, orgId: string): Promise<DashboardD
     api.conversations.list(orgId, { limit: RECENT_CONVERSATIONS }),
   ])
   return { knowledgeBases: kbs.items, partial: kbs.partial, conversations: conversations.items }
-}
-
-const UNITS = ['bytes', 'KB', 'MB', 'GB', 'TB'] as const
-
-/** Binary multiples, one decimal below 10 (e.g. "1.5 MB", "12 MB", "0 bytes"). */
-export function formatBytes(bytes: number): string {
-  if (bytes < 1024) return `${bytes} ${bytes === 1 ? 'byte' : 'bytes'}`
-  let value = bytes
-  let unit = 0
-  while (value >= 1024 && unit < UNITS.length - 1) {
-    value /= 1024
-    unit++
-  }
-  const shown = value < 10 ? value.toFixed(1).replace(/\.0$/, '') : Math.round(value).toString()
-  return `${shown} ${UNITS[unit]}`
-}
-
-const relative = new Intl.RelativeTimeFormat('en', { numeric: 'auto' })
-const STEPS: [Intl.RelativeTimeFormatUnit, number][] = [
-  ['second', 60],
-  ['minute', 60],
-  ['hour', 24],
-  ['day', 7],
-  ['week', 4.35],
-  ['month', 12],
-  ['year', Infinity],
-]
-
-/** "just now", "5 minutes ago", "yesterday", … relative to `now`. */
-export function timeAgo(iso: string, now: number = Date.now()): string {
-  let value = (new Date(iso).getTime() - now) / 1000
-  if (Math.abs(value) < 45) return 'just now'
-  for (const [unit, size] of STEPS) {
-    // Compared after rounding, so 59.6 seconds is "1 minute", not "60 seconds".
-    if (Math.abs(Math.round(value)) < size) return relative.format(Math.round(value), unit)
-    value /= size
-  }
-  return relative.format(Math.round(value), 'year')
 }

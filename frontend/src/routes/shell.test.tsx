@@ -21,6 +21,8 @@ vi.mock('@/lib/api', () => ({
   api: {
     knowledgeBases: {
       list: () => Promise.resolve({ items: [], has_more: false, next_cursor: null }),
+      // A knowledge base page stays loading: these tests are about the shell around it.
+      get: () => new Promise(() => {}),
     },
     conversations: {
       list: () => Promise.resolve({ items: [], has_more: false, next_cursor: null }),

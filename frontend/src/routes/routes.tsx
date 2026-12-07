@@ -6,10 +6,12 @@ import { RouteError } from '@/components/error-boundary'
 import { LoginPage } from '@/features/auth/login-page'
 import { RegisterPage } from '@/features/auth/register-page'
 import { DashboardPage } from '@/features/dashboard/dashboard-page'
+import { KnowledgeBaseDetailPage } from '@/features/knowledge-bases/detail-page'
+import { KnowledgeBasesPage } from '@/features/knowledge-bases/list-page'
 
 import { PublicOnly, RequireAuth } from './guards'
 import { AppLayout } from './layout'
-import { AnalyticsPage, ChatPage, KnowledgeBasesPage, NotFoundPage, SettingsPage } from './pages'
+import { AnalyticsPage, ChatPage, NotFoundPage, SettingsPage } from './pages'
 
 export const routes: RouteObject[] = [
   {
@@ -29,7 +31,13 @@ export const routes: RouteObject[] = [
             element: <AppLayout />,
             children: [
               { index: true, element: <DashboardPage /> },
-              { path: 'knowledge-bases/*', element: <KnowledgeBasesPage /> },
+              {
+                path: 'knowledge-bases',
+                children: [
+                  { index: true, element: <KnowledgeBasesPage /> },
+                  { path: ':kbId', element: <KnowledgeBaseDetailPage /> },
+                ],
+              },
               { path: 'chat/*', element: <ChatPage /> },
               { path: 'analytics', element: <AnalyticsPage /> },
               { path: 'settings/*', element: <SettingsPage /> },

@@ -5,18 +5,17 @@
  */
 
 import { AlertTriangle, ArrowRight, MessagesSquare } from 'lucide-react'
-import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router'
 
-import type { ApiError } from '@/api'
 import { EmptyState, ErrorState, LoadingState } from '@/components/states'
 import { buttonVariants } from '@/components/ui/button'
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import { useMembership } from '@/hooks/use-membership'
+import { useRequest } from '@/hooks/use-request'
 import { api } from '@/lib/api'
+import { STATUS_COLORS, STATUS_LABELS } from '@/lib/document-status'
 import { cn } from '@/lib/utils'
 import { PageTitle } from '@/routes/pages'
-import { useAuthStore } from '@/stores/auth'
-import { currentMembership, useOrgStore } from '@/stores/org'
 
 import {
   type DashboardData,
@@ -26,56 +25,11 @@ import {
   totals,
   type Totals,
   VISIBLE_STATUSES,
-  type VisibleStatus,
 } from './summary'
 
-/** A result belongs to one request (organization + attempt); any other is still loading. */
-type Result =
-  | { request: string; status: 'failed'; error: ApiError | Error }
-  | { request: string; status: 'ready'; data: DashboardData }
-
-const STATUS_LABELS: Record<VisibleStatus, string> = {
-  READY: 'Ready',
-  PROCESSING: 'Processing',
-  PENDING: 'Waiting',
-  FAILED: 'Failed',
-}
-
-const STATUS_COLORS: Record<VisibleStatus, string> = {
-  READY: 'bg-emerald-500',
-  PROCESSING: 'bg-sky-500',
-  PENDING: 'bg-amber-400',
-  FAILED: 'bg-destructive',
-}
-
 export function DashboardPage() {
-  const memberships = useAuthStore((state) => state.memberships)
-  const orgId = useOrgStore((state) => state.currentOrgId)
-  const membership = currentMembership(memberships, orgId)
-  const [result, setResult] = useState<Result | null>(null)
-  const [attempt, setAttempt] = useState(0)
-  const request = `${orgId}:${attempt}`
-
-  useEffect(() => {
-    if (!orgId) return
-    let current = true
-    loadDashboard(api, orgId).then(
-      (data) => current && setResult({ request, status: 'ready', data }),
-      (error: unknown) =>
-        current &&
-        setResult({
-          request,
-          status: 'failed',
-          error: error instanceof Error ? error : new Error(String(error)),
-        }),
-    )
-    return () => {
-      current = false
-    }
-  }, [orgId, request])
-
-  const retry = useCallback(() => setAttempt((n) => n + 1), [])
-  const state = result?.request === request ? result : { status: 'loading' as const }
+  const { membership, orgId, canManage } = useMembership()
+  const { state, retry } = useRequest(orgId, () => loadDashboard(api, orgId as string))
 
   if (!membership) {
     return (
@@ -89,7 +43,6 @@ export function DashboardPage() {
     )
   }
 
-  const canManage = membership.role === 'OWNER' || membership.role === 'ADMIN'
   return (
     <>
       <PageTitle title="Dashboard" description={membership.organization.name} />

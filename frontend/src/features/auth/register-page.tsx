@@ -8,10 +8,11 @@ import { type FormEvent, useState } from 'react'
 import { Link, useSearchParams } from 'react-router'
 
 import { ApiError } from '@/api'
+import { Field, FormAlert } from '@/components/form'
 import { Button } from '@/components/ui/button'
 import { session } from '@/lib/api'
 
-import { AuthCard, Field, FormAlert } from './auth-form'
+import { AuthCard } from './auth-form'
 import {
   EMAIL_TAKEN_MESSAGE,
   type FieldErrors,
