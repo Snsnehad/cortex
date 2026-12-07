@@ -434,6 +434,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-12.06 CI on main: run 47818619829 SUCCESS (backend, frontend and images).
 
-**Exact next task:** the owner's decision on 12.06's usage snapshot, then **TASK-12.07**: knowledge base pages.
+- **Owner's decision (2026-12-07)**: keep TASK-12.06 open (IN_PROGRESS, now also depending on 13.01) until the usage snapshot can be built on TASK-13.01's analytics endpoint.
+
+**Exact next task:** **TASK-12.07**: knowledge base pages (list, create, edit, delete, detail). TASK-12.06's usage snapshot follows TASK-13.01.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
