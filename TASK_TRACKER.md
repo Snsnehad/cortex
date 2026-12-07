@@ -3,7 +3,7 @@
 > Source of truth for **status**. Definitions and completion conditions live in [PROJECT_PLAN.md](PROJECT_PLAN.md).
 > A task is `COMPLETED` only when: implementation finished, relevant tests **executed and passing**, acceptance criteria met, docs updated.
 > Statuses: `NOT_STARTED` · `IN_PROGRESS` · `BLOCKED` · `COMPLETED` · `NEEDS_REVIEW`
-> Last updated: 2026-12-03 (Session 2, after TASK-11.05)
+> Last updated: 2026-12-07 (Session 2, after TASK-12.01)
 
 ## Summary
 
@@ -21,7 +21,7 @@
 | PHASE-09 | Hybrid & reranking | COMPLETED | 4 / 4 |
 | PHASE-10 | RAG & LLM | IN_PROGRESS | 6 / 7 |
 | PHASE-11 | Chat & conversations | COMPLETED | 4 / 4 (+1 stretch not started) |
-| PHASE-12 | Frontend | NOT_STARTED | 0 / 12 |
+| PHASE-12 | Frontend | IN_PROGRESS | 1 / 12 |
 | PHASE-13 | Analytics & monitoring | NOT_STARTED | 0 / 3 (+1 stretch) |
 | PHASE-14 | Testing & performance | NOT_STARTED | 0 / 7 |
 | PHASE-15 | Security & prod readiness | NOT_STARTED | 0 / 5 |
@@ -29,13 +29,13 @@
 | PHASE-17 | Documentation & portfolio | NOT_STARTED | 0 / 4 |
 
 **Current task:** none (Phase 11 complete; TASK-10.07 BLOCKED on B-03 for its real-model run; TASK-11.03 streaming is an optional stretch).
-**Next task:** TASK-13.01 (analytics endpoints: usage, cost, latency percentiles, not-found rate). Phase 12 (frontend) is BLOCKED on B-01 (Node.js not installed).
+**Next task:** TASK-12.02 (typed API layer: openapi-typescript types, fetch client, single-flight token refresh, error mapping). TASK-13.01 (analytics endpoints) is also unblocked.
 
 ## Known blockers
 
 | ID | Blocker | Blocks | Resolution |
 |---|---|---|---|
-| B-01 | Node.js/npm not installed | TASK-12.01+ | Install Node 22 LTS before Phase 12 |
+| B-01 | ~~Node.js/npm not installed~~ **Resolved 2026-12-07**: Node 26.13.1, npm 11.20 | — | Installed by the owner |
 | B-02 | Docker Desktop has ~2.8 GB RAM | — | **Not a blocker for Phase 5** (measured 2026-11-28: worker 116 MiB + beat 76 MiB, under 512/192 MiB limits; the project owner asked not to burden RAM, so the stack is sized to fit instead of asking for more). Re-measure in Phase 7 when the embedding model loads in the worker (raise `worker.mem_limit`, not Docker's total, if needed).  **Phase 7 measurement (TASK-07.01)**: bge-small loaded adds ~185 MiB per process (ONNX arena off; with it up to 760 MiB): two worker processes ≈ 490 MiB of the 512 MiB limit; decide in TASK-07.05 after measuring in the container.  **Decided (ADR-029, 2026-11-29)**: worker mem_limit 768m with local embedding batches of 4; measured peak 482 MiB in the container. |
 | B-03 | No LLM endpoint/API key confirmed | Manual RAG runs (TASK-10.07), faithfulness eval (TASK-14.04) | Decide provider (see DECISIONS.md "Pending your input") |
 | ~~B-04~~ | ~~Personal GitHub remote~~ | — | **Resolved 2026-11-26**: public repo https://github.com/Snsnehad/cortex, `origin` over HTTPS, gh active account = Snsnehad (has `workflow` scope for CI) |
@@ -192,7 +192,7 @@ Column key: **Dep** = dependencies · **Files** = created/modified · **Tests** 
 
 | ID | Description | Status | Dep | Files | Tests | Result | Notes / remaining |
 |---|---|---|---|---|---|---|---|
-| TASK-12.01 | Node + Vite/Tailwind/shadcn scaffold | BLOCKED | B-01 | | | | Node not installed |
+| TASK-12.01 | Node + Vite/Tailwind/shadcn scaffold | COMPLETED | B-01 (resolved) | frontend/ (create-vite React-TS: React 19, Vite 8; Tailwind 4 via @tailwindcss/vite; shadcn/ui init with Button, cn, theme variables; @ alias; ESLint flat config + Prettier; Vitest + jsdom + Testing Library; minimal Cortex start page), frontend/Dockerfile + nginx.conf + .dockerignore, CI job `frontend` + frontend image build and smoke test, README, TECH_STACK, ADR-045 | src/App.test.tsx (1), src/components/ui/button.test.tsx (2) | `npm run build` ✓ (tsc -b + vite; 219 kB JS, 69 kB gzip) · `npm test` ✓ 3 passed · `npm run lint` ✓ (0 ESLint warnings, Prettier clean) · each check proven to catch a planted fault: unused variable (ESLint), formatting (Prettier), type error (tsc), wrong text (Vitest) · workflow YAML parses; the image is built and smoke-tested in CI only (health, non-root, SPA deep link, no-cache index, one-year assets, 404 for a missing asset, security headers) | TypeScript pinned ~6.0 (typescript-eslint supports < 6.1); the template's oxlint replaced by ESLint per the approved stack. node_modules ~285 MB (git-ignored). |
 | TASK-12.02 | Typed API layer + refresh handling | NOT_STARTED | 12.01 | | | | |
 | TASK-12.03 | Zustand stores | NOT_STARTED | 12.01 | | | | |
 | TASK-12.04 | App shell | NOT_STARTED | 12.02, 12.03 | | | | |

@@ -47,7 +47,7 @@
 ## Frontend
 | Concern | Choice |
 |---|---|
-| Framework | React + TypeScript + Vite |
+| Framework | React 19 + TypeScript (pinned ~6.0 for typescript-eslint, ADR-045) + Vite 8 |
 | Styling / components | Tailwind CSS + shadcn/ui |
 | State | Zustand (client state); server data fetched through service modules |
 | Routing | React Router |

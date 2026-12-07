@@ -26,7 +26,7 @@ Python 3.12 · FastAPI · SQLAlchemy 2.0 · Alembic · Pydantic v2 · PostgreSQL
 - Windows 10/11, macOS or Linux
 - Docker Desktop with **6–8 GB RAM** allocated
 - [uv](https://docs.astral.sh/uv/) (manages Python 3.12)
-- Node.js 22 LTS (frontend)
+- Node.js 22+ (frontend; developed with 26.13.1)
 - An OpenAI-compatible LLM endpoint + key (only for real answers; tests use fakes)
 
 ## Local setup
@@ -43,6 +43,16 @@ scripts\dev.cmd check                # lint + type check + tests (what CI runs)
 
 Then open http://127.0.0.1:8000/api/v1/docs, or check http://127.0.0.1:8000/api/v1/health/ready (200 when PostgreSQL, Redis and Qdrant are reachable, 503 otherwise).
 On Windows **without** `--reload`, add `--loop asyncio:SelectorEventLoop` (psycopg's async mode does not support Windows' default event loop). See [docs/development](docs/development/README.md#running-the-api-task-0106).
+
+Frontend (`frontend/`, TASK-12.01), from that folder:
+
+```powershell
+npm ci                 # dependencies from the lockfile (~285 MB in node_modules)
+npm run dev            # http://localhost:5173 with hot reload
+npm run lint           # ESLint + Prettier check
+npm test               # Vitest
+npm run build          # type check (tsc -b) + production build into dist/
+```
 
 Local infrastructure ports (localhost only, chosen to avoid clashing with other projects): PostgreSQL **15432**, Redis **16379**, Qdrant **16333** (HTTP) / **16334** (gRPC). Details: [docs/development](docs/development/README.md#local-infrastructure-task-0104).
 

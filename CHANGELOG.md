@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- 2026-12-07 — Frontend scaffold (`frontend/`): React 19 + TypeScript + Vite, Tailwind CSS 4 and shadcn/ui, ESLint + Prettier, Vitest with Testing Library, and a non-root Nginx image; CI lints, tests and builds it and smoke-tests the image [TASK-12.01].
 - 2026-12-03 — Limits on asking: 10 questions per minute and 120 per hour per user (refused, not queued, and refused entirely if the rate-limit store is down, since each question costs model calls), and at most 200 messages per conversation, enforced even for simultaneous questions [TASK-11.05].
 - 2026-12-03 — Conversation history: `GET .../conversations/{id}/messages` returns the messages oldest first, paginated, each answer with its citations, latencies and cost; failed answers are shown as failed; private to the conversation's creator [TASK-11.04].
 - 2026-12-03 — Asking in a conversation: the question is stored, follow-ups are made self-contained, the conversation's knowledge base is searched and the answer comes back with validated citations, latencies and cost; every answer records whether it answered, found nothing or was withheld (two new message columns), and a model failure keeps the question with a failed answer and returns 503 `LLM_UNAVAILABLE` [TASK-11.02].

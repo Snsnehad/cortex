@@ -4,8 +4,10 @@
 #          tests against real PostgreSQL / Redis / Qdrant service containers. They use the
 #          same image versions and host ports as infra/compose/docker-compose.yml, so the app's
 #          default settings work unchanged.
-# image:   builds the production Docker image, then smoke-tests it with the same hardening
-#          flags as compose (read-only FS, no capabilities, non-root).
+# frontend: ESLint + Prettier check, Vitest, and the production build (tsc -b + vite).
+# image:   builds the production Docker images, then smoke-tests them: the backend with the
+#          same hardening flags as compose (read-only FS, no capabilities, non-root); the
+#          frontend's Nginx (health, non-root, SPA routes, asset caching, headers).
 #
 # Third-party actions are pinned to full commit SHAs (tags can be moved); the version is in
 # the trailing comment.
@@ -108,6 +110,36 @@ jobs:
       - name: Pytest (unit + integration)
         run: uv run pytest -ra
 
+  frontend:
+    name: Frontend (lint, tests, build)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.13.1"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Install dependencies (locked)
+        run: npm ci --no-fund --no-audit
+
+      - name: Lint (ESLint + Prettier)
+        run: npm run lint
+
+      - name: Tests (Vitest)
+        run: npm test
+
+      - name: Build (tsc -b + vite)
+        run: npm run build
+
   image:
     name: Docker image (build + smoke test)
     runs-on: ubuntu-24.04
@@ -157,6 +189,50 @@ jobs:
           # Every log line must be JSON (TASK-01.07)
           docker logs api 2>&1 | python3 -c "import json,sys; [json.loads(l) for l in sys.stdin if l.strip()]; print('logs: all JSON')"
 
+      - name: Build frontend image
+        uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7.4.0
+        with:
+          context: frontend
+          load: true
+          push: false
+          tags: cortex-frontend:ci
+          cache-from: type=gha,scope=frontend
+          cache-to: type=gha,mode=max,scope=frontend
+
+      - name: Smoke test frontend (health, non-root, SPA routes, caching, headers)
+        run: |
+          set -euo pipefail
+          docker run -d --name web -p 8080:8080 \
+            --read-only --tmpfs /tmp \
+            --cap-drop ALL --security-opt no-new-privileges:true \
+            cortex-frontend:ci
+
+          for _ in $(seq 1 30); do
+            status=$(docker inspect -f '{{.State.Health.Status}}' web)
+            echo "health: $status"
+            [ "$status" = "healthy" ] && break
+            [ "$status" = "unhealthy" ] && { docker logs web; exit 1; }
+            sleep 2
+          done
+          [ "$(docker inspect -f '{{.State.Health.Status}}' web)" = "healthy" ] || { docker logs web; exit 1; }
+
+          uid=$(docker exec web id -u)
+          echo "uid: $uid"
+          [ "$uid" != "0" ]
+
+          # The app, also for a client-side route, never cached.
+          curl -fsS http://127.0.0.1:8080/ | grep -q "<title>Cortex</title>"
+          curl -fsS http://127.0.0.1:8080/knowledge-bases/123 | grep -q "<title>Cortex</title>"
+          curl -fsSI http://127.0.0.1:8080/ | grep -qi "^cache-control: no-cache"
+          curl -fsSI http://127.0.0.1:8080/ | grep -qi "^x-frame-options: DENY"
+          curl -fsSI http://127.0.0.1:8080/ | grep -qi "^x-content-type-options: nosniff"
+
+          # Hashed assets: cached for a year; a missing one is a 404, not the app.
+          asset=$(curl -fsS http://127.0.0.1:8080/ | grep -o '/assets/[^"]*\.js' | head -1)
+          echo "asset: $asset"
+          curl -fsSI "http://127.0.0.1:8080$asset" | grep -qi "^cache-control: public, max-age=31536000, immutable"
+          [ "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/assets/missing.js)" = "404" ]
+
       - name: Clean up
         if: always()
-        run: docker rm -f api || true
+        run: docker rm -f api web || true

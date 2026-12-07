@@ -325,3 +325,14 @@ Format: short ADRs (context → decision → consequences). All ADRs below were 
   * At most `chat.max_messages_per_conversation` (200) messages, failed answers included; a question that would not fit with its answer → 409 `CONVERSATION_FULL` before anything is stored. The count runs under `SELECT ... FOR UPDATE` on the conversation row, held until the question is committed, so simultaneous questions are counted one after the other.
   * The question length limit (2000 characters, the search limit) has applied since TASK-11.02.
 * **Consequences**: Chat is unavailable while Redis is down (the broker is down then too). Two checks in a row mean a request refused by the hourly limit has still used one minute slot (harmless). The row lock serialises questions within one conversation only for the few milliseconds before the question is committed.
+
+### ADR-045 — Frontend toolchain: Vite + React 19, TypeScript 6 pinned, ESLint over the template's oxlint, unprivileged Nginx
+* **Status**: Accepted (2026-12-07, TASK-12.01)
+* **Context**: The stack (TECH_STACK.md) names React + TS + Vite, Tailwind, shadcn/ui, ESLint + Prettier and Vitest. Today's `create-vite` React-TS template ships TypeScript 7 (the native compiler) and oxlint instead of ESLint.
+* **Decision**:
+  * Scaffold with `create-vite` (React 19, Vite 8), Tailwind CSS 4 through `@tailwindcss/vite`, shadcn/ui initialised with its defaults (style `base-nova` on Base UI, Lucide icons, Geist font, neutral palette; class merging through shadcn's own `cn` package, which replaces clsx + tailwind-merge). The `@/` alias points at `src/`.
+  * **TypeScript pinned to ~6.0**: typescript-eslint 8.74 supports TypeScript below 6.1 only. Forcing the install past that would leave lint silently broken. Revisit when typescript-eslint supports 7.
+  * **ESLint (flat config: typescript-eslint, react-hooks, react-refresh) + Prettier**, as the approved stack says, instead of the template's oxlint; `eslint-config-prettier` keeps them from fighting. `npm run lint` fails on any warning or unformatted file.
+  * Vitest with jsdom and Testing Library (jest-dom matchers).
+  * Image: Node 26.13.1 (alpine) builds; `nginxinc/nginx-unprivileged:1.29.3-alpine` serves (non-root, port 8080, `/healthz`, SPA fallback, hashed assets cached for a year, `index.html` never cached, security headers). Built and smoke-tested in CI only (no local image builds on the 6 GB development machine).
+* **Consequences**: CI gains a `frontend` job (lint, test, build) and a frontend image smoke test. `node_modules` is about 285 MB. The API origin and CSP are set with the API layer (TASK-12.02) and the deployment (Phase 16).

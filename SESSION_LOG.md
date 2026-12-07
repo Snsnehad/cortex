@@ -410,6 +410,11 @@ Newest session first. Each entry is the handoff for the next session.
 
 - **TASK-11.05 COMPLETED; PHASE 11 COMPLETE** (11.03 streaming is an optional stretch, not started): asking is limited to 10/min and 120/h per user (fails closed when Redis is down) and 200 messages per conversation, counted under a row lock so simultaneous questions cannot pass the cap. 3068 passed, 1 skipped (rerun after Docker Desktop had stopped mid-run; it could only restart once memory allowed: WSL reported ERROR_NO_SYSTEM_RESOURCES on this 5.9 GB machine). Mutations 9/9.
 
-**Exact next task:** **TASK-13.01**: analytics endpoints (usage and cost per day, latency percentiles, questions per day, not-found rate from `messages.answer_status`). Phase 12 (frontend) is BLOCKED on B-01 (Node.js not installed); TASK-10.07's real-model run waits for B-03 (an LLM key).
+- TASK-11.05 CI on main: run 47803870164 SUCCESS (3069 passed; Docker image OK).
+- Docker Desktop had stopped; restarting it failed at first with WSL `ERROR_NO_SYSTEM_RESOURCES` (5.9 GB RAM, ~1 GB free; WSL asks for half the RAM). It started on retry once memory allowed. The Cortex containers were stopped again after the backend tests to free memory (data kept).
+- **B-01 resolved**: Node 26.13.1 / npm 11.20 installed by the owner.
+- **TASK-12.01 COMPLETED**: `frontend/` scaffold (React 19, Vite 8, Tailwind 4, shadcn/ui, ESLint + Prettier, Vitest), Nginx image, CI job and image smoke test. TypeScript pinned ~6.0 (typescript-eslint); oxlint from the template replaced by ESLint (ADR-045). build / test / lint pass and each catches a planted fault. node_modules ~285 MB.
+
+**Exact next task:** **TASK-12.02**: typed API layer (openapi-typescript from the backend's OpenAPI, fetch client with the access token, 401 → single-flight refresh → retry, error normalisation, service modules), with unit tests for refresh queueing and error mapping. TASK-13.01 (analytics endpoints) is also unblocked.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
