@@ -442,6 +442,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - **TASK-12.08 COMPLETED**: upload with progress and the live document table (`frontend/src/features/documents/`; ADR-050: progress through XMLHttpRequest inside the API client). 238 frontend tests; mutations 35/35. Checked end to end in the browser against the real local API with a local Celery worker: a Markdown file uploaded and reached Ready with its passages, the PENDING holidays.txt from 12.06 processed too, a PNG refused before sending, a duplicate refused by the API, reprocess and delete, phone width. The dev database had to be upgraded by two additive migrations first (the worker failed on the missing `sparse_term_ids` column). The test document was deleted again; the dev database keeps "Employee handbook" with holidays.txt (now Ready). Containers, worker and preview entries started for the check and removed again.
 
+- TASK-12.08 CI on main: run 48008936751 SUCCESS (backend, frontend and images).
+
 **Exact next task:** **TASK-12.09**: chat UI with citations and history. TASK-12.06's usage snapshot follows TASK-13.01.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
