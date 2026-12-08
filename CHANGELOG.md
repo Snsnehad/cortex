@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- 2026-12-08 — Chat: ask questions about a knowledge base and get answers with numbered citations, each opening the passage it relies on (file, pages, section). Earlier conversations are listed by latest activity and can be renamed or deleted; answers that found nothing, were withheld or failed say so, and a failed one can be asked again. The knowledge base page links to asking about it [TASK-12.09].
 - 2026-12-08 — Documents in the knowledge base page: drop or choose several files and see each upload's progress (three at a time, each cancellable), with a clear reason for a file refused before or after sending; a table of the documents whose status and processing stage update by themselves until they are ready or failed, and processing again or deleting a document [TASK-12.08].
 - 2026-12-07 — Knowledge base pages: the list (newest first, with document counts), a page for each knowledge base (documents by status and how it splits documents), and for owners and admins creating, editing (only the changes are sent; chunking changes come with a note that existing documents keep their chunks) and deleting it after typing its name [TASK-12.07].
 - 2026-12-07 — Dashboard: knowledge bases, documents by status, passages indexed and storage used across the organization, and your most recent conversations; a usage card waits for the analytics endpoint; owners and admins are offered to create the first knowledge base [TASK-12.06].

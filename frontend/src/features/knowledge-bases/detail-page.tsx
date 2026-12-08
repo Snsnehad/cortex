@@ -3,7 +3,7 @@
  * edit and delete it here. Its documents are uploaded and followed below (TASK-12.08).
  */
 
-import { ArrowLeft, Pencil, Trash2 } from 'lucide-react'
+import { ArrowLeft, MessageSquare, Pencil, Trash2 } from 'lucide-react'
 import { useCallback, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
@@ -118,16 +118,24 @@ export function KnowledgeBaseDetailPage() {
         title={kb.name}
         description={kb.description || 'No description.'}
         action={
-          canManage && (
-            <>
-              <Button variant="outline" onClick={() => setEditing(true)}>
-                <Pencil aria-hidden /> Edit
-              </Button>
-              <Button variant="destructive" onClick={() => setDeleting(true)}>
-                <Trash2 aria-hidden /> Delete
-              </Button>
-            </>
-          )
+          <>
+            <Link
+              to={`/chat?kb=${encodeURIComponent(kb.id)}`}
+              className={buttonVariants({ variant: 'default' })}
+            >
+              <MessageSquare aria-hidden /> Ask a question
+            </Link>
+            {canManage && (
+              <>
+                <Button variant="outline" onClick={() => setEditing(true)}>
+                  <Pencil aria-hidden /> Edit
+                </Button>
+                <Button variant="destructive" onClick={() => setDeleting(true)}>
+                  <Trash2 aria-hidden /> Delete
+                </Button>
+              </>
+            )}
+          </>
         }
       />
       <div className="grid gap-4 lg:grid-cols-3">

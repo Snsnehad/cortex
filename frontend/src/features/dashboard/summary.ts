@@ -5,6 +5,7 @@
  */
 
 import type { Api, Schemas } from '@/api'
+import { loadAllKnowledgeBases, MAX_KNOWLEDGE_BASE_PAGES } from '@/lib/knowledge-bases'
 
 export { formatBytes, timeAgo } from '@/lib/format'
 
@@ -14,8 +15,7 @@ import { VISIBLE_STATUSES, type VisibleStatus } from '@/lib/document-status'
 
 export { VISIBLE_STATUSES, type VisibleStatus }
 
-/** Knowledge bases read at most (100 per page): enough for a dashboard, and bounded. */
-export const MAX_KNOWLEDGE_BASE_PAGES = 10
+export { MAX_KNOWLEDGE_BASE_PAGES }
 export const RECENT_CONVERSATIONS = 5
 
 export interface Totals {
@@ -48,19 +48,8 @@ export interface DashboardData {
 }
 
 export async function loadDashboard(api: Api, orgId: string): Promise<DashboardData> {
-  const readKnowledgeBases = async () => {
-    const items: KnowledgeBase[] = []
-    let cursor: string | null = null
-    for (let page = 0; page < MAX_KNOWLEDGE_BASE_PAGES; page++) {
-      const result = await api.knowledgeBases.list(orgId, { limit: 100, cursor })
-      items.push(...result.items)
-      if (!result.has_more || !result.next_cursor) return { items, partial: false }
-      cursor = result.next_cursor
-    }
-    return { items, partial: true }
-  }
   const [kbs, conversations] = await Promise.all([
-    readKnowledgeBases(),
+    loadAllKnowledgeBases(api, orgId),
     api.conversations.list(orgId, { limit: RECENT_CONVERSATIONS }),
   ])
   return { knowledgeBases: kbs.items, partial: kbs.partial, conversations: conversations.items }

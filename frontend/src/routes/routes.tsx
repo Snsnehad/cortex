@@ -5,13 +5,16 @@ import type { RouteObject } from 'react-router'
 import { RouteError } from '@/components/error-boundary'
 import { LoginPage } from '@/features/auth/login-page'
 import { RegisterPage } from '@/features/auth/register-page'
+import { ChatLayout } from '@/features/chat/chat-layout'
+import { ConversationPage } from '@/features/chat/conversation-page'
+import { StartPage } from '@/features/chat/start-page'
 import { DashboardPage } from '@/features/dashboard/dashboard-page'
 import { KnowledgeBaseDetailPage } from '@/features/knowledge-bases/detail-page'
 import { KnowledgeBasesPage } from '@/features/knowledge-bases/list-page'
 
 import { PublicOnly, RequireAuth } from './guards'
 import { AppLayout } from './layout'
-import { AnalyticsPage, ChatPage, NotFoundPage, SettingsPage } from './pages'
+import { AnalyticsPage, NotFoundPage, SettingsPage } from './pages'
 
 export const routes: RouteObject[] = [
   {
@@ -38,7 +41,14 @@ export const routes: RouteObject[] = [
                   { path: ':kbId', element: <KnowledgeBaseDetailPage /> },
                 ],
               },
-              { path: 'chat/*', element: <ChatPage /> },
+              {
+                path: 'chat',
+                element: <ChatLayout />,
+                children: [
+                  { index: true, element: <StartPage /> },
+                  { path: ':conversationId', element: <ConversationPage /> },
+                ],
+              },
               { path: 'analytics', element: <AnalyticsPage /> },
               { path: 'settings/*', element: <SettingsPage /> },
               { path: '*', element: <NotFoundPage /> },
