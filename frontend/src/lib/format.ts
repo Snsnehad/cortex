@@ -37,3 +37,12 @@ export function timeAgo(iso: string, now: number = Date.now()): string {
   }
   return relative.format(Math.round(value), 'year')
 }
+
+/** "7 Dec 2026" in the user's time zone. */
+export function formatDate(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-GB', {
+    day: 'numeric',
+    month: 'short',
+    year: 'numeric',
+  })
+}

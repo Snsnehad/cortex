@@ -1,7 +1,7 @@
 /**
  * Pages of the shell (TASK-12.04). Each page that later tasks build says so plainly instead of
- * pretending to work: analytics (12.10) and settings (12.11). Built pages live in features/
- * (dashboard 12.06, knowledge bases 12.07, chat 12.09).
+ * pretending to work: analytics (12.10). Built pages live in features/ (dashboard 12.06,
+ * knowledge bases 12.07, chat 12.09, settings 12.11).
  */
 
 import type { ReactNode } from 'react'
@@ -41,7 +41,6 @@ function Upcoming({ title, task }: { title: string; task: string }) {
 }
 
 export const AnalyticsPage = () => <Upcoming title="Analytics" task="TASK-12.10" />
-export const SettingsPage = () => <Upcoming title="Settings" task="TASK-12.11" />
 
 export function NotFoundPage() {
   return (

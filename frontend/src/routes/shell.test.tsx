@@ -184,8 +184,8 @@ describe('app shell', () => {
 
   it('says which task builds each page that is not built yet', async () => {
     signIn()
-    renderAt('/settings')
-    expect(await screen.findByText('This page arrives with TASK-12.11.')).toBeInTheDocument()
+    renderAt('/analytics')
+    expect(await screen.findByText('This page arrives with TASK-12.10.')).toBeInTheDocument()
   })
 
   it('on a phone, hides the navigation behind the menu button', async () => {

@@ -17,6 +17,11 @@ export interface Session {
   restore: () => Promise<void>
   /** The API client's `onAuthLost`: the session ended on the server. */
   expired: () => void
+  /**
+   * Reads the user and their memberships again after something changed them (a rename, a
+   * role change, leaving). The current organization stays chosen while the user is still in it.
+   */
+  reload: () => Promise<void>
 }
 
 function clearAll(): void {
@@ -70,6 +75,14 @@ export function createSession(api: Api): Session {
         // offline or the server is down: the user signs in again
       }
       clearAll()
+    },
+    reload: async () => {
+      const me = await api.auth.me()
+      useAuthStore.getState().setSession(me)
+      const current = useOrgStore.getState().currentOrgId
+      if (!me.memberships.some((m) => m.organization.id === current)) {
+        useOrgStore.getState().choose(me.user.id, me.memberships)
+      }
     },
     expired: () => {
       const wasSignedIn = useAuthStore.getState().status === 'signed-in'

@@ -448,6 +448,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-12.09 CI on main: run 48013871186 SUCCESS (backend, frontend and images).
 
-**Exact next task:** **TASK-12.11**: organization settings, members and roles, account settings. TASK-12.10 (analytics page) needs TASK-13.01's endpoints, as does TASK-12.06's usage snapshot.
+- **TASK-12.11 COMPLETED**: settings (`frontend/src/features/settings/`; ADR-052: controls follow the role while the API decides, the session is read again after membership changes, lowering one's own role and leaving ask first). 410 frontend tests (86 for settings); mutations 33/36 + 3 equivalent. Checked end to end in the browser against the real local API with the throwaway owner and a second throwaway account registered for the check: rename (and back), add with its refusals, role change, self-demotion refused for the last owner, the member's read-only view, leaving, the account name and a password change, phone width. One problem found there was fixed (member names cut short on phones). The second account stays in the dev database with its own workspace. Containers and preview entries started for the check and removed again.
+
+**Exact next task:** **TASK-13.01**: analytics endpoints. TASK-12.10 (analytics page) and TASK-12.06's usage snapshot need them; TASK-12.12 follows TASK-12.10.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
