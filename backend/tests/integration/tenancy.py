@@ -225,6 +225,10 @@ ISOLATION_CASES: list[IsolationCase] = [
         ok_status=201,
         resource_params=("conversation_id",),
     ),
+    # --- analytics (TASK-13.01): owners and admins only
+    IsolationCase("GET", f"{ORG_PREFIX}/analytics/usage"),
+    IsolationCase("GET", f"{ORG_PREFIX}/analytics/documents"),
+    IsolationCase("GET", f"{ORG_PREFIX}/analytics/retrieval"),
 ]
 
 # Routes with no organization in the path, and why that is safe.

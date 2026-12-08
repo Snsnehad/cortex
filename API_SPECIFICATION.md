@@ -122,12 +122,14 @@ Citation object:
   "snippet": "Employees accrue 1.5 days…", "relevance_score": 0.91 }
 ```
 
-### Analytics (ADMIN)
+### Analytics (ADMIN) — TASK-13.01, ADR-053
+Owners and admins; a member → 403 `PERMISSION_DENIED`. `from` and `to` are UTC dates, both inclusive: by default the last 30 days up to today (`to` defaults to today, `from` to 29 days before `to`), at most 366 days. `from` after `to` or a longer range → 422 `INVALID_RANGE` with `details.fields` (`loc: ["query", "from" | "to"]`); a malformed date → 422 `VALIDATION_ERROR`. Every response echoes `range: {from, to}`. Percentiles are PostgreSQL `percentile_cont` (linear interpolation) rounded to whole milliseconds, with the `count` they are taken over, and null when it is 0.
+
 | Method | Path | Description |
 |---|---|---|
-| GET | `/orgs/{org_id}/analytics/usage?from&to&granularity=day` | Tokens and estimated cost by day × event_type × model. |
-| GET | `/orgs/{org_id}/analytics/documents?from&to` | Docs by status, processing time p50/p95, failure codes, pages/chunks processed. |
-| GET | `/orgs/{org_id}/analytics/retrieval?from&to` | Retrieval / rerank / generation / total latency p50/p95/p99, questions per day, "not found" answer rate. |
+| GET | `/orgs/{org_id}/analytics/usage?from&to&granularity=day\|week\|month` | Usage events (they survive deletions) → `{range, granularity, totals: {events, input_tokens, output_tokens, cost_usd}, series: [{period, event_type, model, events, input_tokens, output_tokens, cost_usd}]}`. `period` is the first day of the UTC day, ISO week (Monday) or month; periods without usage are left out; ordered by period, type, model. `cost_usd` is the estimate (ADR-041), a decimal string with 6 places. |
+| GET | `/orgs/{org_id}/analytics/documents?from&to` | `{range, by_status: {PENDING, PROCESSING, READY, FAILED}` (now, whatever the range; documents being deleted are left out), `uploaded` (created in the range), `processed: {documents, pages, chunks}` (became ready in the range), `processing_ms: {count, p50, p95}` (successful ingest/reindex runs finished in the range: the run itself), `end_to_end_ms` (the same runs from being requested to ready, queue and earlier attempts included), `failures: [{error_code, count}]` (runs that failed for good in the range; `UNKNOWN` without a code; most frequent first)}. |
+| GET | `/orgs/{org_id}/analytics/retrieval?from&to` | Assistant messages in the range (messages of deleted conversations are gone) → `{range, latency_ms: {retrieval, rerank, generation, total: {count, p50, p95, p99}}` (completed answers only; rerank is empty while the reranker is off), `questions_per_day: [{day, questions, failed}]` (days without questions left out), `outcomes: {answered, not_found, withheld, failed}`, `not_found_rate` (not_found / (answered + not_found + withheld); null without completed answers)}. |
 
 ### Operational (non-API)
 * `GET /metrics` — Prometheus exposition (TASK-09.04, ADR-035): retrieval stage and total latency histograms, searches by outcome, dropped hits, process memory/CPU. With `metrics.token` set: `Authorization: Bearer <token>` or 401 `UNAUTHENTICATED`; staging/production refuse to start without a token while `metrics.enabled`; `metrics.enabled=false` → 404. Listed in the OpenAPI schema like every route; still keep it off public routes.

@@ -3,7 +3,7 @@
 > Source of truth for **status**. Definitions and completion conditions live in [PROJECT_PLAN.md](PROJECT_PLAN.md).
 > A task is `COMPLETED` only when: implementation finished, relevant tests **executed and passing**, acceptance criteria met, docs updated.
 > Statuses: `NOT_STARTED` · `IN_PROGRESS` · `BLOCKED` · `COMPLETED` · `NEEDS_REVIEW`
-> Last updated: 2026-12-08 (Session 2, after TASK-12.11)
+> Last updated: 2026-12-08 (Session 2, after TASK-13.01)
 
 ## Summary
 
@@ -22,14 +22,14 @@
 | PHASE-10 | RAG & LLM | IN_PROGRESS | 6 / 7 |
 | PHASE-11 | Chat & conversations | COMPLETED | 4 / 4 (+1 stretch not started) |
 | PHASE-12 | Frontend | IN_PROGRESS | 9 / 12 |
-| PHASE-13 | Analytics & monitoring | NOT_STARTED | 0 / 3 (+1 stretch) |
+| PHASE-13 | Analytics & monitoring | IN_PROGRESS | 1 / 3 (+1 stretch) |
 | PHASE-14 | Testing & performance | NOT_STARTED | 0 / 7 |
 | PHASE-15 | Security & prod readiness | NOT_STARTED | 0 / 5 |
 | PHASE-16 | Production deployment | NOT_STARTED | 0 / 5 |
 | PHASE-17 | Documentation & portfolio | NOT_STARTED | 0 / 4 |
 
 **Current task:** none (Phase 11 complete; TASK-10.07 BLOCKED on B-03 for its real-model run; TASK-11.03 streaming is an optional stretch).
-**Next task:** TASK-13.01 (analytics endpoints): TASK-12.10 (analytics page) and TASK-12.06's usage snapshot both need it (12.06 stays IN_PROGRESS until then), and TASK-12.12 (frontend tests) follows TASK-12.10.
+**Next task:** TASK-12.10 (analytics page, on TASK-13.01's endpoints), then TASK-12.06's usage snapshot (it stays IN_PROGRESS until then) and TASK-12.12 (frontend tests). TASK-13.02 and 13.04 are also unblocked.
 
 ## Known blockers
 
@@ -209,7 +209,7 @@ Column key: **Dep** = dependencies · **Files** = created/modified · **Tests** 
 
 | ID | Description | Status | Dep | Files | Tests | Result | Notes / remaining |
 |---|---|---|---|---|---|---|---|
-| TASK-13.01 | Analytics endpoints | NOT_STARTED | 11.02 | | | | |
+| TASK-13.01 | Analytics endpoints | COMPLETED | 11.02 | app/api/v1/analytics.py (GET /orgs/{org_id}/analytics/usage, /documents, /retrieval; AdminContext; `from` / `to` UTC dates inclusive, default the last 30 days, at most 366 → 422 INVALID_RANGE naming the parameter; `granularity` day / week / month), app/services/analytics.py (range rules, percentiles rounded to whole ms, usage totals, not-found rate), app/repositories/analytics.py (grouped queries per organization and range; `percentile_cont`; UTC days via timezone('UTC', …); usage from usage_events; documents: status now, uploads, ready in range with pages and chunks, successful ingest/reindex runs (run and end to end p50/p95), final failures by code; retrieval: assistant messages, stage latency p50/p95/p99 over completed answers, answers per day with failures, outcomes), app/schemas/analytics.py, router registration, tenancy registry (3 cases), OpenAPI document + frontend types regenerated, API_SPECIFICATION analytics section, DATABASE_DESIGN hot queries, ADR-053 | tests/integration/test_analytics_api.py (20), tenant isolation +3 routes | ruff · format · mypy · pytest 3094 passed, 1 skipped (symlinks unavailable on this machine) · owner and admin 200, member 403, outsider 404, anonymous 401 on all three · range: default 30 days to today, `from` alone, `to` alone, a single day, exactly 366 days; `from` after `to` and 367 days refused naming the field; malformed date / granularity → 422 · usage: day × type × model with exact decimal sums, first and last instant of the range in, the instants just outside out, another organization out, totals; weeks start Monday, months; empty → zeros · documents: status now without deleting or foreign ones, uploads in range, ready in range (not a document processed then failed), run and end-to-end p50/p95 (percentile_cont values), deletions, cancelled and running runs and runs finishing at the following midnight left out, failures most frequent first then by code with UNKNOWN; empty · retrieval: stage percentiles incl. p99 over completed answers only, rerank count when only one used it, questions per day with failures, user messages and other organizations and out-of-range answers left out, outcomes and not-found rate; empty → nulls · UTC days in a session set to Asia/Tokyo · **live (in-process against the local dev database, the 12.05 throwaway owner)**: usage by day and by week (real embedding, rewrite and answer events from the 12.08/12.09 checks), documents (holidays.txt: 338 ms of processing, 18.8 h end to end since it waited for a worker between 12.06 and 12.08), retrieval empty (the only remaining conversation has no messages: the 12.09 one was deleted, its cost remains), an inverted range → 422 INVALID_RANGE · mutations: 35 of 35 killed (five survivors at first → tests added: UTC conversion, processed-but-failed document, cancelled run, failure ordering, end boundary of runs) | Not measured yet: query plans on large data (TASK-14.06; processing_jobs has no organization index). Corrected ADR-052's reference to the role rules (API_SPECIFICATION.md §2, not ADR-010). |
 | TASK-13.02 | Prometheus metrics | NOT_STARTED | 09.04 | | | | |
 | TASK-13.03 | *(stretch)* Grafana dashboards | NOT_STARTED | 13.02 | | | | Stretch |
 | TASK-13.04 | Demo data seed script | NOT_STARTED | 13.01 | | | | |

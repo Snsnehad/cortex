@@ -177,6 +177,66 @@ export interface paths {
         patch: operations["rename_organization_api_v1_orgs__org_id__patch"];
         trace?: never;
     };
+    "/api/v1/orgs/{org_id}/analytics/documents": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Documents
+         * @description Documents by status, processing time p50/p95, failures by code, pages and chunks.
+         */
+        get: operations["documents_api_v1_orgs__org_id__analytics_documents_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/analytics/retrieval": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Retrieval
+         * @description Answer latency per stage (p50/p95/p99), questions per day and the "not found" rate.
+         */
+        get: operations["retrieval_api_v1_orgs__org_id__analytics_retrieval_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orgs/{org_id}/analytics/usage": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Usage
+         * @description Tokens and estimated cost per period, event type and model.
+         */
+        get: operations["usage_api_v1_orgs__org_id__analytics_usage_get"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orgs/{org_id}/conversations": {
         parameters: {
             query?: never;
@@ -709,6 +769,40 @@ export interface components {
              */
             updated_at: string;
         };
+        /** DocumentsReportOut */
+        DocumentsReportOut: {
+            /**
+             * By Status
+             * @description Now, whatever the range (documents being deleted are left out).
+             */
+            by_status: {
+                [key: string]: number;
+            };
+            /** @description The same runs from being requested to ready (queue and retries included). */
+            end_to_end_ms: components["schemas"]["PercentilesOut"];
+            /**
+             * Failures
+             * @description Processing runs that failed for good in the range, by error code.
+             */
+            failures: components["schemas"]["FailureOut"][];
+            /** @description Documents that became ready in the range. */
+            processed: components["schemas"]["ProcessedOut"];
+            /** @description Successful processing runs finished in the range: the run itself. */
+            processing_ms: components["schemas"]["PercentilesOut"];
+            range: components["schemas"]["RangeOut"];
+            /**
+             * Uploaded
+             * @description Documents uploaded in the range.
+             */
+            uploaded: number;
+        };
+        /** FailureOut */
+        FailureOut: {
+            /** Count */
+            count: number;
+            /** Error Code */
+            error_code: string;
+        };
         /** HTTPValidationError */
         HTTPValidationError: {
             /** Detail */
@@ -880,17 +974,6 @@ export interface components {
              */
             updated_at: string;
         };
-        /** LatencyOut */
-        LatencyOut: {
-            /** Generation Ms */
-            generation_ms: number | null;
-            /** Rerank Ms */
-            rerank_ms: number | null;
-            /** Retrieval Ms */
-            retrieval_ms: number | null;
-            /** Total Ms */
-            total_ms: number | null;
-        };
         /** LivenessResponse */
         LivenessResponse: {
             /**
@@ -953,7 +1036,7 @@ export interface components {
              * Format: uuid
              */
             id: string;
-            latency?: components["schemas"]["LatencyOut"] | null;
+            latency?: components["schemas"]["app__schemas__messages__LatencyOut"] | null;
             /** Model */
             model?: string | null;
             /** No Valid Citations */
@@ -991,6 +1074,17 @@ export interface components {
         OrganizationUpdate: {
             /** Name */
             name: string;
+        };
+        /** OutcomesOut */
+        OutcomesOut: {
+            /** Answered */
+            answered: number;
+            /** Failed */
+            failed: number;
+            /** Not Found */
+            not_found: number;
+            /** Withheld */
+            withheld: number;
         };
         /** Page[ConversationOut] */
         Page_ConversationOut_: {
@@ -1064,6 +1158,27 @@ export interface components {
              */
             next_cursor?: string | null;
         };
+        /**
+         * PercentilesOut
+         * @description Milliseconds, rounded; null when ``count`` is 0.
+         */
+        PercentilesOut: {
+            /** Count */
+            count: number;
+            /** P50 */
+            p50: number | null;
+            /** P95 */
+            p95: number | null;
+        };
+        /** ProcessedOut */
+        ProcessedOut: {
+            /** Chunks */
+            chunks: number;
+            /** Documents */
+            documents: number;
+            /** Pages */
+            pages: number;
+        };
         /** ProvenanceOut */
         ProvenanceOut: {
             /** Dense Rank */
@@ -1074,6 +1189,36 @@ export interface components {
             rerank_score: number | null;
             /** Sparse Rank */
             sparse_rank: number | null;
+        };
+        /** QuestionsDayOut */
+        QuestionsDayOut: {
+            /**
+             * Day
+             * Format: date
+             */
+            day: string;
+            /** Failed */
+            failed: number;
+            /**
+             * Questions
+             * @description Answers given that day, failed ones included.
+             */
+            questions: number;
+        };
+        /** RangeOut */
+        RangeOut: {
+            /**
+             * From
+             * Format: date
+             * @description First day (UTC), inclusive.
+             */
+            from: string;
+            /**
+             * To
+             * Format: date
+             * @description Last day (UTC), inclusive.
+             */
+            to: string;
         };
         /** ReadinessResponse */
         ReadinessResponse: {
@@ -1118,6 +1263,23 @@ export interface components {
              */
             token_type?: "bearer";
             user: components["schemas"]["UserOut"];
+        };
+        /** RetrievalReportOut */
+        RetrievalReportOut: {
+            /** @description Completed answers in the range. */
+            latency_ms: components["schemas"]["StageLatencyOut"];
+            /**
+             * Not Found Rate
+             * @description not_found / (answered + not_found + withheld); null without answers.
+             */
+            not_found_rate: number | null;
+            outcomes: components["schemas"]["OutcomesOut"];
+            /**
+             * Questions Per Day
+             * @description Days with no questions are left out.
+             */
+            questions_per_day: components["schemas"]["QuestionsDayOut"][];
+            range: components["schemas"]["RangeOut"];
         };
         /** SearchConfigOut */
         SearchConfigOut: {
@@ -1231,6 +1393,13 @@ export interface components {
             needs_reindex: string[];
             trace: components["schemas"]["TraceOut"];
         };
+        /** StageLatencyOut */
+        StageLatencyOut: {
+            generation: components["schemas"]["app__schemas__analytics__LatencyOut"];
+            rerank: components["schemas"]["app__schemas__analytics__LatencyOut"];
+            retrieval: components["schemas"]["app__schemas__analytics__LatencyOut"];
+            total: components["schemas"]["app__schemas__analytics__LatencyOut"];
+        };
         /** TokenResponse */
         TokenResponse: {
             /** Access Token */
@@ -1268,6 +1437,11 @@ export interface components {
             /** Full Name */
             full_name: string;
         };
+        /**
+         * UsageEventType
+         * @enum {string}
+         */
+        UsageEventType: "DOC_EMBEDDING" | "QUERY_EMBEDDING" | "LLM_COMPLETION" | "QUERY_REWRITE" | "RERANK";
         /** UsageOut */
         UsageOut: {
             /** Completion Tokens */
@@ -1276,6 +1450,58 @@ export interface components {
             cost_usd: string;
             /** Prompt Tokens */
             prompt_tokens: number | null;
+        };
+        /** UsagePointOut */
+        UsagePointOut: {
+            /**
+             * Cost Usd
+             * @description Estimated, USD (ADR-041).
+             */
+            cost_usd: string;
+            event_type: components["schemas"]["UsageEventType"];
+            /** Events */
+            events: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Model */
+            model: string;
+            /** Output Tokens */
+            output_tokens: number;
+            /**
+             * Period
+             * Format: date
+             * @description First day of the period (UTC; weeks start on Monday).
+             */
+            period: string;
+        };
+        /** UsageReportOut */
+        UsageReportOut: {
+            /**
+             * Granularity
+             * @enum {string}
+             */
+            granularity: "day" | "week" | "month";
+            range: components["schemas"]["RangeOut"];
+            /**
+             * Series
+             * @description Periods with no usage are left out; ordered by period, type, model.
+             */
+            series: components["schemas"]["UsagePointOut"][];
+            totals: components["schemas"]["UsageTotalsOut"];
+        };
+        /** UsageTotalsOut */
+        UsageTotalsOut: {
+            /**
+             * Cost Usd
+             * @description Estimated, USD (ADR-041).
+             */
+            cost_usd: string;
+            /** Events */
+            events: number;
+            /** Input Tokens */
+            input_tokens: number;
+            /** Output Tokens */
+            output_tokens: number;
         };
         /** UserOut */
         UserOut: {
@@ -1317,6 +1543,17 @@ export interface components {
          * @enum {string}
          */
         VisibleStatus: "PENDING" | "PROCESSING" | "READY" | "FAILED";
+        /** LatencyOut */
+        app__schemas__analytics__LatencyOut: {
+            /** Count */
+            count: number;
+            /** P50 */
+            p50: number | null;
+            /** P95 */
+            p95: number | null;
+            /** P99 */
+            p99: number | null;
+        };
         /** OrganizationOut */
         app__schemas__auth__OrganizationOut: {
             /**
@@ -1328,6 +1565,17 @@ export interface components {
             name: string;
             /** Slug */
             slug: string;
+        };
+        /** LatencyOut */
+        app__schemas__messages__LatencyOut: {
+            /** Generation Ms */
+            generation_ms: number | null;
+            /** Rerank Ms */
+            rerank_ms: number | null;
+            /** Retrieval Ms */
+            retrieval_ms: number | null;
+            /** Total Ms */
+            total_ms: number | null;
         };
         /** OrganizationOut */
         app__schemas__organizations__OrganizationOut: {
@@ -1741,6 +1989,118 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["app__schemas__organizations__OrganizationOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    documents_api_v1_orgs__org_id__analytics_documents_get: {
+        parameters: {
+            query?: {
+                /** @description First day (UTC), inclusive. */
+                from?: string | null;
+                /** @description Last day (UTC), inclusive. Default: today. */
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description Organization id. */
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DocumentsReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    retrieval_api_v1_orgs__org_id__analytics_retrieval_get: {
+        parameters: {
+            query?: {
+                /** @description First day (UTC), inclusive. */
+                from?: string | null;
+                /** @description Last day (UTC), inclusive. Default: today. */
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description Organization id. */
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["RetrievalReportOut"];
+                };
+            };
+            /** @description Validation Error */
+            422: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["HTTPValidationError"];
+                };
+            };
+        };
+    };
+    usage_api_v1_orgs__org_id__analytics_usage_get: {
+        parameters: {
+            query?: {
+                granularity?: "day" | "week" | "month";
+                /** @description First day (UTC), inclusive. */
+                from?: string | null;
+                /** @description Last day (UTC), inclusive. Default: today. */
+                to?: string | null;
+            };
+            header?: never;
+            path: {
+                /** @description Organization id. */
+                org_id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Successful Response */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["UsageReportOut"];
                 };
             };
             /** @description Validation Error */

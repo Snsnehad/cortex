@@ -740,6 +740,78 @@
         "title": "DocumentStatusOut",
         "type": "object"
       },
+      "DocumentsReportOut": {
+        "properties": {
+          "by_status": {
+            "additionalProperties": {
+              "type": "integer"
+            },
+            "description": "Now, whatever the range (documents being deleted are left out).",
+            "propertyNames": {
+              "$ref": "#/components/schemas/DocumentStatus"
+            },
+            "title": "By Status",
+            "type": "object"
+          },
+          "end_to_end_ms": {
+            "$ref": "#/components/schemas/PercentilesOut",
+            "description": "The same runs from being requested to ready (queue and retries included)."
+          },
+          "failures": {
+            "description": "Processing runs that failed for good in the range, by error code.",
+            "items": {
+              "$ref": "#/components/schemas/FailureOut"
+            },
+            "title": "Failures",
+            "type": "array"
+          },
+          "processed": {
+            "$ref": "#/components/schemas/ProcessedOut",
+            "description": "Documents that became ready in the range."
+          },
+          "processing_ms": {
+            "$ref": "#/components/schemas/PercentilesOut",
+            "description": "Successful processing runs finished in the range: the run itself."
+          },
+          "range": {
+            "$ref": "#/components/schemas/RangeOut"
+          },
+          "uploaded": {
+            "description": "Documents uploaded in the range.",
+            "title": "Uploaded",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "range",
+          "by_status",
+          "uploaded",
+          "processed",
+          "processing_ms",
+          "end_to_end_ms",
+          "failures"
+        ],
+        "title": "DocumentsReportOut",
+        "type": "object"
+      },
+      "FailureOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "error_code": {
+            "title": "Error Code",
+            "type": "string"
+          }
+        },
+        "required": [
+          "error_code",
+          "count"
+        ],
+        "title": "FailureOut",
+        "type": "object"
+      },
       "HTTPValidationError": {
         "properties": {
           "detail": {
@@ -1177,62 +1249,6 @@
         "title": "KnowledgeBaseUpdated",
         "type": "object"
       },
-      "LatencyOut": {
-        "properties": {
-          "generation_ms": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Generation Ms"
-          },
-          "rerank_ms": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Rerank Ms"
-          },
-          "retrieval_ms": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Retrieval Ms"
-          },
-          "total_ms": {
-            "anyOf": [
-              {
-                "type": "integer"
-              },
-              {
-                "type": "null"
-              }
-            ],
-            "title": "Total Ms"
-          }
-        },
-        "required": [
-          "retrieval_ms",
-          "rerank_ms",
-          "generation_ms",
-          "total_ms"
-        ],
-        "title": "LatencyOut",
-        "type": "object"
-      },
       "LivenessResponse": {
         "properties": {
           "status": {
@@ -1373,7 +1389,7 @@
           "latency": {
             "anyOf": [
               {
-                "$ref": "#/components/schemas/LatencyOut"
+                "$ref": "#/components/schemas/app__schemas__messages__LatencyOut"
               },
               {
                 "type": "null"
@@ -1505,6 +1521,34 @@
           "name"
         ],
         "title": "OrganizationUpdate",
+        "type": "object"
+      },
+      "OutcomesOut": {
+        "properties": {
+          "answered": {
+            "title": "Answered",
+            "type": "integer"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "not_found": {
+            "title": "Not Found",
+            "type": "integer"
+          },
+          "withheld": {
+            "title": "Withheld",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "answered",
+          "not_found",
+          "withheld",
+          "failed"
+        ],
+        "title": "OutcomesOut",
         "type": "object"
       },
       "Page_ConversationOut_": {
@@ -1705,6 +1749,67 @@
         "title": "Page[OrganizationOut]",
         "type": "object"
       },
+      "PercentilesOut": {
+        "description": "Milliseconds, rounded; null when ``count`` is 0.",
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "p50": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50"
+          },
+          "p95": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95"
+          }
+        },
+        "required": [
+          "count",
+          "p50",
+          "p95"
+        ],
+        "title": "PercentilesOut",
+        "type": "object"
+      },
+      "ProcessedOut": {
+        "properties": {
+          "chunks": {
+            "title": "Chunks",
+            "type": "integer"
+          },
+          "documents": {
+            "title": "Documents",
+            "type": "integer"
+          },
+          "pages": {
+            "title": "Pages",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "documents",
+          "pages",
+          "chunks"
+        ],
+        "title": "ProcessedOut",
+        "type": "object"
+      },
       "ProvenanceOut": {
         "properties": {
           "dense_rank": {
@@ -1759,6 +1864,53 @@
           "rerank_score"
         ],
         "title": "ProvenanceOut",
+        "type": "object"
+      },
+      "QuestionsDayOut": {
+        "properties": {
+          "day": {
+            "format": "date",
+            "title": "Day",
+            "type": "string"
+          },
+          "failed": {
+            "title": "Failed",
+            "type": "integer"
+          },
+          "questions": {
+            "description": "Answers given that day, failed ones included.",
+            "title": "Questions",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "day",
+          "questions",
+          "failed"
+        ],
+        "title": "QuestionsDayOut",
+        "type": "object"
+      },
+      "RangeOut": {
+        "properties": {
+          "from": {
+            "description": "First day (UTC), inclusive.",
+            "format": "date",
+            "title": "From",
+            "type": "string"
+          },
+          "to": {
+            "description": "Last day (UTC), inclusive.",
+            "format": "date",
+            "title": "To",
+            "type": "string"
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "title": "RangeOut",
         "type": "object"
       },
       "ReadinessResponse": {
@@ -1858,6 +2010,49 @@
           "organization"
         ],
         "title": "RegisterResponse",
+        "type": "object"
+      },
+      "RetrievalReportOut": {
+        "properties": {
+          "latency_ms": {
+            "$ref": "#/components/schemas/StageLatencyOut",
+            "description": "Completed answers in the range."
+          },
+          "not_found_rate": {
+            "anyOf": [
+              {
+                "type": "number"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "not_found / (answered + not_found + withheld); null without answers.",
+            "title": "Not Found Rate"
+          },
+          "outcomes": {
+            "$ref": "#/components/schemas/OutcomesOut"
+          },
+          "questions_per_day": {
+            "description": "Days with no questions are left out.",
+            "items": {
+              "$ref": "#/components/schemas/QuestionsDayOut"
+            },
+            "title": "Questions Per Day",
+            "type": "array"
+          },
+          "range": {
+            "$ref": "#/components/schemas/RangeOut"
+          }
+        },
+        "required": [
+          "range",
+          "latency_ms",
+          "questions_per_day",
+          "outcomes",
+          "not_found_rate"
+        ],
+        "title": "RetrievalReportOut",
         "type": "object"
       },
       "SearchConfigOut": {
@@ -2227,6 +2422,30 @@
         "title": "SearchResponse",
         "type": "object"
       },
+      "StageLatencyOut": {
+        "properties": {
+          "generation": {
+            "$ref": "#/components/schemas/app__schemas__analytics__LatencyOut"
+          },
+          "rerank": {
+            "$ref": "#/components/schemas/app__schemas__analytics__LatencyOut"
+          },
+          "retrieval": {
+            "$ref": "#/components/schemas/app__schemas__analytics__LatencyOut"
+          },
+          "total": {
+            "$ref": "#/components/schemas/app__schemas__analytics__LatencyOut"
+          }
+        },
+        "required": [
+          "retrieval",
+          "rerank",
+          "generation",
+          "total"
+        ],
+        "title": "StageLatencyOut",
+        "type": "object"
+      },
       "TokenResponse": {
         "properties": {
           "access_token": {
@@ -2297,6 +2516,17 @@
         "title": "UpdateMeRequest",
         "type": "object"
       },
+      "UsageEventType": {
+        "enum": [
+          "DOC_EMBEDDING",
+          "QUERY_EMBEDDING",
+          "LLM_COMPLETION",
+          "QUERY_REWRITE",
+          "RERANK"
+        ],
+        "title": "UsageEventType",
+        "type": "string"
+      },
       "UsageOut": {
         "properties": {
           "completion_tokens": {
@@ -2332,6 +2562,115 @@
           "cost_usd"
         ],
         "title": "UsageOut",
+        "type": "object"
+      },
+      "UsagePointOut": {
+        "properties": {
+          "cost_usd": {
+            "description": "Estimated, USD (ADR-041).",
+            "title": "Cost Usd",
+            "type": "string"
+          },
+          "event_type": {
+            "$ref": "#/components/schemas/UsageEventType"
+          },
+          "events": {
+            "title": "Events",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "model": {
+            "title": "Model",
+            "type": "string"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          },
+          "period": {
+            "description": "First day of the period (UTC; weeks start on Monday).",
+            "format": "date",
+            "title": "Period",
+            "type": "string"
+          }
+        },
+        "required": [
+          "events",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd",
+          "period",
+          "event_type",
+          "model"
+        ],
+        "title": "UsagePointOut",
+        "type": "object"
+      },
+      "UsageReportOut": {
+        "properties": {
+          "granularity": {
+            "enum": [
+              "day",
+              "week",
+              "month"
+            ],
+            "title": "Granularity",
+            "type": "string"
+          },
+          "range": {
+            "$ref": "#/components/schemas/RangeOut"
+          },
+          "series": {
+            "description": "Periods with no usage are left out; ordered by period, type, model.",
+            "items": {
+              "$ref": "#/components/schemas/UsagePointOut"
+            },
+            "title": "Series",
+            "type": "array"
+          },
+          "totals": {
+            "$ref": "#/components/schemas/UsageTotalsOut"
+          }
+        },
+        "required": [
+          "range",
+          "granularity",
+          "totals",
+          "series"
+        ],
+        "title": "UsageReportOut",
+        "type": "object"
+      },
+      "UsageTotalsOut": {
+        "properties": {
+          "cost_usd": {
+            "description": "Estimated, USD (ADR-041).",
+            "title": "Cost Usd",
+            "type": "string"
+          },
+          "events": {
+            "title": "Events",
+            "type": "integer"
+          },
+          "input_tokens": {
+            "title": "Input Tokens",
+            "type": "integer"
+          },
+          "output_tokens": {
+            "title": "Output Tokens",
+            "type": "integer"
+          }
+        },
+        "required": [
+          "events",
+          "input_tokens",
+          "output_tokens",
+          "cost_usd"
+        ],
+        "title": "UsageTotalsOut",
         "type": "object"
       },
       "UserOut": {
@@ -2433,6 +2772,55 @@
         "title": "VisibleStatus",
         "type": "string"
       },
+      "app__schemas__analytics__LatencyOut": {
+        "properties": {
+          "count": {
+            "title": "Count",
+            "type": "integer"
+          },
+          "p50": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P50"
+          },
+          "p95": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P95"
+          },
+          "p99": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "P99"
+          }
+        },
+        "required": [
+          "count",
+          "p50",
+          "p95",
+          "p99"
+        ],
+        "title": "LatencyOut",
+        "type": "object"
+      },
       "app__schemas__auth__OrganizationOut": {
         "properties": {
           "id": {
@@ -2455,6 +2843,62 @@
           "slug"
         ],
         "title": "OrganizationOut",
+        "type": "object"
+      },
+      "app__schemas__messages__LatencyOut": {
+        "properties": {
+          "generation_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Generation Ms"
+          },
+          "rerank_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Rerank Ms"
+          },
+          "retrieval_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Retrieval Ms"
+          },
+          "total_ms": {
+            "anyOf": [
+              {
+                "type": "integer"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Total Ms"
+          }
+        },
+        "required": [
+          "retrieval_ms",
+          "rerank_ms",
+          "generation_ms",
+          "total_ms"
+        ],
+        "title": "LatencyOut",
         "type": "object"
       },
       "app__schemas__organizations__OrganizationOut": {
@@ -3094,6 +3538,288 @@
         "summary": "Rename Organization",
         "tags": [
           "organizations"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/analytics/documents": {
+      "get": {
+        "description": "Documents by status, processing time p50/p95, failures by code, pages and chunks.",
+        "operationId": "documents_api_v1_orgs__org_id__analytics_documents_get",
+        "parameters": [
+          {
+            "description": "Organization id.",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id.",
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First day (UTC), inclusive.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day (UTC), inclusive.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "Last day (UTC), inclusive. Default: today.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day (UTC), inclusive. Default: today.",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DocumentsReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Documents",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/analytics/retrieval": {
+      "get": {
+        "description": "Answer latency per stage (p50/p95/p99), questions per day and the \"not found\" rate.",
+        "operationId": "retrieval_api_v1_orgs__org_id__analytics_retrieval_get",
+        "parameters": [
+          {
+            "description": "Organization id.",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id.",
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First day (UTC), inclusive.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day (UTC), inclusive.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "Last day (UTC), inclusive. Default: today.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day (UTC), inclusive. Default: today.",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RetrievalReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Retrieval",
+        "tags": [
+          "analytics"
+        ]
+      }
+    },
+    "/api/v1/orgs/{org_id}/analytics/usage": {
+      "get": {
+        "description": "Tokens and estimated cost per period, event type and model.",
+        "operationId": "usage_api_v1_orgs__org_id__analytics_usage_get",
+        "parameters": [
+          {
+            "description": "Organization id.",
+            "in": "path",
+            "name": "org_id",
+            "required": true,
+            "schema": {
+              "description": "Organization id.",
+              "format": "uuid",
+              "title": "Org Id",
+              "type": "string"
+            }
+          },
+          {
+            "in": "query",
+            "name": "granularity",
+            "required": false,
+            "schema": {
+              "default": "day",
+              "enum": [
+                "day",
+                "week",
+                "month"
+              ],
+              "title": "Granularity",
+              "type": "string"
+            }
+          },
+          {
+            "description": "First day (UTC), inclusive.",
+            "in": "query",
+            "name": "from",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "First day (UTC), inclusive.",
+              "title": "From"
+            }
+          },
+          {
+            "description": "Last day (UTC), inclusive. Default: today.",
+            "in": "query",
+            "name": "to",
+            "required": false,
+            "schema": {
+              "anyOf": [
+                {
+                  "format": "date",
+                  "type": "string"
+                },
+                {
+                  "type": "null"
+                }
+              ],
+              "description": "Last day (UTC), inclusive. Default: today.",
+              "title": "To"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageReportOut"
+                }
+              }
+            },
+            "description": "Successful Response"
+          },
+          "422": {
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/HTTPValidationError"
+                }
+              }
+            },
+            "description": "Validation Error"
+          }
+        },
+        "security": [
+          {
+            "HTTPBearer": []
+          }
+        ],
+        "summary": "Usage",
+        "tags": [
+          "analytics"
         ]
       }
     },

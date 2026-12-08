@@ -263,3 +263,5 @@ Indexes: `ix (organization_id, created_at)`, `ix (organization_id, event_type, c
 | Reconciler stale jobs | `ix_processing_jobs (status, lease_expires_at)` |
 | Conversation list | `ix_conversations (organization_id, user_id, updated_at DESC)` |
 | Usage by day | `ix_usage_events (organization_id, created_at)` |
+| Analytics: answers in a range (TASK-13.01) | `ix_conversations (organization_id, …)` then `ix_messages (conversation_id, created_at)` |
+| Analytics: processing runs in a range (TASK-13.01) | none yet (filtered on `organization_id`, `finished_at`); measure in TASK-14.06 |
