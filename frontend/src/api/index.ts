@@ -1,5 +1,5 @@
 export { ApiClient, memoryTokenStore, REFRESH_PATH } from './client'
-export type { ApiClientOptions, RequestOptions, TokenStore } from './client'
+export type { ApiClientOptions, RequestOptions, TokenStore, UploadProgress } from './client'
 export { ApiError } from './errors'
 export type { FieldError } from './errors'
 export { createApi } from './services'

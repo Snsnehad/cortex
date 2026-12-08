@@ -377,3 +377,13 @@ Format: short ADRs (context → decision → consequences). All ADRs below were 
   * Shared pieces used by more than one feature live outside it: `useMembership` (current organization, role, `canManage` for OWNER and ADMIN), `components/form.tsx` (Field, FormAlert), `lib/form-errors.ts` (API field errors by `loc`; characters counted as code points like the API), `lib/format.ts`, `lib/document-status.ts`.
   * Destructive actions confirm in an alert dialog; deleting a knowledge base requires typing its name, and one already gone counts as deleted.
 * **Consequences**: No extra dependency (TanStack Query would add caching, background refetching and deduplication). Each page fetches when shown; revisit if pages start sharing data or need polling beyond document status (TASK-12.08).
+
+### ADR-050 — Uploads with progress through XMLHttpRequest; document status by polling
+* **Status**: Accepted (2026-12-08, TASK-12.08)
+* **Context**: Users upload several files at once and want to see each one's progress, then follow processing until a document can be searched. `fetch` cannot report how much of a request body was sent; the API offers a light status endpoint per document but no push channel.
+* **Decision**:
+  * `ApiClient.request` takes `onUploadProgress`; such a request is sent with XMLHttpRequest and its answer turned into a fetch `Response`, so the token, the single-flight refresh with one retry, and the error mapping (ADR-046) are unchanged. A retry after a refresh sends the file again from 0 %.
+  * The upload queue checks each file before sending (extension `.pdf/.docx/.txt/.md/.markdown`, not empty, at most the default 25 MB; the API still decides: it detects the type from the bytes and enforces its configured limit) and sends at most **3 at a time**. Each file can be cancelled; leaving the page cancels what is still being sent; files already accepted keep processing.
+  * Documents in PENDING or PROCESSING are polled every **2 s** with `GET /documents/{id}/status`, at most **10** per round, one round at a time, and not while the browser tab is hidden. On READY or FAILED the full document is read once (pages, passages, error message) and the knowledge base's totals are read again. A 404 removes the row; other failures are asked again next round.
+  * Any member uploads and reprocesses; the uploader or an owner/admin deletes (ADR-010); the buttons follow the same rule.
+* **Consequences**: A knowledge base with many documents processing shows the first ten moving first. Polling costs one light request per document every two seconds while the page is visible. Server-sent events would remove the polling; not worth a new channel before Phase 15.

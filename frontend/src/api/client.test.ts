@@ -327,3 +327,192 @@ describe('token refresh', () => {
     expect(tokens.get()).toBe('old')
   })
 })
+
+/** A fake XMLHttpRequest answering through ``answer``; progress events are fired by hand. */
+class FakeXhr {
+  static made: FakeXhr[] = []
+  method = ''
+  url = ''
+  headers: Record<string, string> = {}
+  body: unknown = undefined
+  withCredentials = true
+  status = 0
+  responseText = ''
+  responseHeaders = ''
+  aborted = false
+  upload: { onprogress: ((event: ProgressEvent) => void) | null } = { onprogress: null }
+  onload: (() => void) | null = null
+  onerror: (() => void) | null = null
+  onabort: (() => void) | null = null
+
+  private readonly answer: (xhr: FakeXhr) => void
+
+  constructor(answer: (xhr: FakeXhr) => void) {
+    this.answer = answer
+    FakeXhr.made.push(this)
+  }
+
+  open(method: string, url: string) {
+    this.method = method
+    this.url = url
+  }
+
+  setRequestHeader(name: string, value: string) {
+    this.headers[name] = value
+  }
+
+  getAllResponseHeaders() {
+    return this.responseHeaders
+  }
+
+  send(body: unknown) {
+    this.body = body
+    this.answer(this)
+  }
+
+  abort() {
+    this.aborted = true
+    this.onabort?.()
+  }
+
+  progress(loaded: number, total: number, lengthComputable = true) {
+    this.upload.onprogress?.({ loaded, total, lengthComputable } as ProgressEvent)
+  }
+
+  respond(status: number, body: unknown, headers = 'Content-Type: application/json') {
+    this.status = status
+    this.responseText = body === undefined ? '' : JSON.stringify(body)
+    this.responseHeaders = headers
+    this.onload?.()
+  }
+}
+
+function xhrClient(answer: (xhr: FakeXhr) => void, token = 'tok', fetchHandler?: Handler) {
+  FakeXhr.made = []
+  const tokens = memoryTokenStore(token)
+  const { fetch, calls } = fakeFetch(fetchHandler ?? (() => json(500, {})))
+  const client = new ApiClient({
+    tokens,
+    fetch,
+    xhr: () => new FakeXhr(answer) as unknown as XMLHttpRequest,
+  })
+  return { client, tokens, fetchCalls: calls }
+}
+
+describe('uploads with progress', () => {
+  it('sends through XMLHttpRequest with the token and reports progress', async () => {
+    const seen: [number, number][] = []
+    const { client, fetchCalls } = xhrClient((xhr) => {
+      xhr.progress(10, 100)
+      xhr.progress(5, 0, false) // unknown total: not reported
+      xhr.progress(100, 100)
+      xhr.respond(
+        202,
+        { document: { id: 'd1' } },
+        'Content-Type: application/json\r\nX-Request-ID: r1',
+      )
+    })
+    const form = new FormData()
+
+    const result = await client.request<{ document: { id: string } }>('POST', '/api/v1/up', {
+      body: form,
+      onUploadProgress: ({ loaded, total }) => seen.push([loaded, total]),
+    })
+
+    expect(result).toEqual({ document: { id: 'd1' } })
+    expect(seen).toEqual([
+      [10, 100],
+      [100, 100],
+    ])
+    const [xhr] = FakeXhr.made
+    expect([xhr.method, xhr.url, xhr.body]).toEqual(['POST', '/api/v1/up', form])
+    expect(xhr.headers).toEqual({ Accept: 'application/json', Authorization: 'Bearer tok' })
+    expect(fetchCalls).toHaveLength(0)
+  })
+
+  it('reads an error envelope and its headers like fetch does', async () => {
+    const { client } = xhrClient((xhr) =>
+      xhr.respond(
+        429,
+        { error: { code: 'RATE_LIMITED', message: 'Slow down.', details: null, request_id: 'r9' } },
+        'content-type: application/json\r\nretry-after: 120\r\n',
+      ),
+    )
+
+    const error = await client
+      .request('POST', '/api/v1/up', { body: new FormData(), onUploadProgress: () => {} })
+      .catch((e: unknown) => e)
+
+    expect(error).toBeInstanceOf(ApiError)
+    expect(error).toMatchObject({
+      status: 429,
+      code: 'RATE_LIMITED',
+      message: 'Slow down.',
+      requestId: 'r9',
+      retryAfterSeconds: 120,
+    })
+  })
+
+  it('handles a response without a body', async () => {
+    const { client } = xhrClient((xhr) => xhr.respond(204, undefined, ''))
+
+    await expect(
+      client.request('POST', '/api/v1/up', { body: new FormData(), onUploadProgress: () => {} }),
+    ).resolves.toBeUndefined()
+  })
+
+  it('refreshes an expired token and sends the file again', async () => {
+    const { client, tokens } = xhrClient(
+      (xhr) =>
+        xhr.headers.Authorization === 'Bearer new'
+          ? xhr.respond(202, { ok: true })
+          : xhr.respond(401, {
+              error: { code: 'TOKEN_EXPIRED', message: 'Expired.', details: null },
+            }),
+      'old',
+      (url) =>
+        url.endsWith(REFRESH_PATH)
+          ? json(200, { access_token: 'new', token_type: 'bearer', expires_in: 900 })
+          : json(500, {}),
+    )
+
+    await expect(
+      client.request('POST', '/api/v1/up', { body: new FormData(), onUploadProgress: () => {} }),
+    ).resolves.toEqual({ ok: true })
+    expect(FakeXhr.made).toHaveLength(2)
+    expect(tokens.get()).toBe('new')
+  })
+
+  it('maps a network failure and a cancellation', async () => {
+    const failing = xhrClient((xhr) => xhr.onerror?.())
+    await expect(
+      failing.client.request('POST', '/x', { body: new FormData(), onUploadProgress: () => {} }),
+    ).rejects.toMatchObject({ status: 0, code: 'NETWORK_ERROR' })
+
+    const controller = new AbortController()
+    const pending = xhrClient(() => {}) // never answers until cancelled
+    const request = pending.client.request('POST', '/x', {
+      body: new FormData(),
+      signal: controller.signal,
+      onUploadProgress: () => {},
+    })
+    controller.abort()
+    await expect(request).rejects.toMatchObject({ status: 0, code: 'ABORTED' })
+    expect(FakeXhr.made[0].aborted).toBe(true)
+  })
+
+  it('never starts a request whose signal is already cancelled', async () => {
+    const controller = new AbortController()
+    controller.abort()
+    const { client } = xhrClient(() => {})
+
+    await expect(
+      client.request('POST', '/x', {
+        body: new FormData(),
+        signal: controller.signal,
+        onUploadProgress: () => {},
+      }),
+    ).rejects.toMatchObject({ code: 'ABORTED' })
+    expect(FakeXhr.made).toHaveLength(0)
+  })
+})

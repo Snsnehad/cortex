@@ -5,7 +5,7 @@
  * instead of at runtime.
  */
 
-import type { ApiClient, QueryValue } from './client'
+import type { ApiClient, QueryValue, UploadProgress } from './client'
 import type { components } from './schema'
 
 export type Schemas = components['schemas']
@@ -115,13 +115,19 @@ export function documentsApi(client: ApiClient) {
         { query: { ...page(query), status: query.status, q: query.q } },
       ),
     /** One file per request, in the part named `file` (API_SPECIFICATION: uploads). */
-    upload: (orgId: string, kbId: string, file: File, signal?: AbortSignal) => {
+    upload: (
+      orgId: string,
+      kbId: string,
+      file: File,
+      signal?: AbortSignal,
+      onUploadProgress?: (progress: UploadProgress) => void,
+    ) => {
       const form = new FormData()
       form.append('file', file, file.name)
       return client.request<Schemas['DocumentAccepted']>(
         'POST',
         `${org(orgId)}/knowledge-bases/${seg(kbId)}/documents`,
-        { body: form, signal },
+        { body: form, signal, onUploadProgress },
       )
     },
     get: (orgId: string, documentId: string) =>

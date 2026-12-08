@@ -12,6 +12,8 @@
  *   If the refresh is refused, the token is cleared, `onAuthLost` is called once, and the
  *   requests fail with their original error. A request is never retried twice.
  * - Every failure becomes an ApiError (errors.ts).
+ * - A request with `onUploadProgress` goes through XMLHttpRequest instead of fetch (TASK-12.08):
+ *   fetch cannot report how much of a body was sent. Everything above applies unchanged.
  */
 
 import { ApiError, errorFromFailure, errorFromResponse } from './errors'
@@ -42,6 +44,13 @@ export interface RequestOptions {
   signal?: AbortSignal
   /** false: no token and no refresh on 401 (login, register, refresh, logout). */
   auth?: boolean
+  /** Called as the body is sent (uploads). A retry after a refresh starts again from 0. */
+  onUploadProgress?: (progress: UploadProgress) => void
+}
+
+export interface UploadProgress {
+  loaded: number
+  total: number
 }
 
 export interface ApiClientOptions {
@@ -49,6 +58,8 @@ export interface ApiClientOptions {
   baseUrl?: string
   tokens: TokenStore
   fetch?: typeof fetch
+  /** Makes the XMLHttpRequest for uploads with progress (tests replace it). */
+  xhr?: () => XMLHttpRequest
   /** Called once when a refresh is refused: the user must sign in again. */
   onAuthLost?: () => void
 }
@@ -65,6 +76,7 @@ export class ApiClient {
   private readonly baseUrl: string
   private readonly tokens: TokenStore
   private readonly fetcher: typeof fetch
+  private readonly makeXhr: () => XMLHttpRequest
   private readonly onAuthLost: () => void
   private refreshing: Promise<boolean> | null = null
 
@@ -73,6 +85,7 @@ export class ApiClient {
     this.tokens = options.tokens
     // Bound: calling an unbound window.fetch throws "Illegal invocation".
     this.fetcher = options.fetch ?? globalThis.fetch.bind(globalThis)
+    this.makeXhr = options.xhr ?? (() => new XMLHttpRequest())
     this.onAuthLost = options.onAuthLost ?? (() => {})
   }
 
@@ -147,7 +160,11 @@ export class ApiClient {
       body = JSON.stringify(options.body)
     }
     try {
-      return await this.fetcher(this.url(path, options.query), {
+      const url = this.url(path, options.query)
+      if (options.onUploadProgress) {
+        return await this.sendWithProgress(method, url, headers, body, options)
+      }
+      return await this.fetcher(url, {
         method,
         headers,
         body,
@@ -159,6 +176,56 @@ export class ApiClient {
     }
   }
 
+  /** The same request through XMLHttpRequest, answered as a fetch Response. */
+  private sendWithProgress(
+    method: HttpMethod,
+    url: string,
+    headers: Record<string, string>,
+    body: BodyInit | undefined,
+    options: RequestOptions,
+  ): Promise<Response> {
+    return new Promise((resolve, reject) => {
+      const signal = options.signal
+      if (signal?.aborted) {
+        reject(new DOMException('The request was cancelled.', 'AbortError'))
+        return
+      }
+      const xhr = this.makeXhr()
+      const abort = () => xhr.abort()
+      const done = () => signal?.removeEventListener('abort', abort)
+      xhr.open(method, url)
+      xhr.withCredentials = false // same-origin requests send cookies anyway
+      for (const [name, value] of Object.entries(headers)) xhr.setRequestHeader(name, value)
+      xhr.upload.onprogress = (event) => {
+        if (event.lengthComputable) {
+          options.onUploadProgress?.({ loaded: event.loaded, total: event.total })
+        }
+      }
+      xhr.onload = () => {
+        done()
+        // A null-body status cannot carry a body in a Response.
+        const nullBody = [101, 204, 205, 304].includes(xhr.status)
+        resolve(
+          new Response(nullBody ? null : xhr.responseText, {
+            status: xhr.status,
+            headers: parseHeaders(xhr.getAllResponseHeaders()),
+          }),
+        )
+      }
+      xhr.onerror = () => {
+        done()
+        reject(new TypeError('Network request failed'))
+      }
+      xhr.onabort = () => {
+        done()
+        reject(new DOMException('The request was cancelled.', 'AbortError'))
+      }
+      signal?.addEventListener('abort', abort)
+      // send() only ever gets FormData or a JSON string here, never a stream.
+      xhr.send((body ?? null) as XMLHttpRequestBodyInit | null)
+    })
+  }
+
   private url(path: string, query?: Record<string, QueryValue>): string {
     const params = new URLSearchParams()
     for (const [key, value] of Object.entries(query ?? {})) {
@@ -167,6 +234,15 @@ export class ApiClient {
     const search = params.toString()
     return `${this.baseUrl}${path}${search ? `?${search}` : ''}`
   }
+}
+
+function parseHeaders(raw: string): Headers {
+  const headers = new Headers()
+  for (const line of raw.trim().split(/[\r\n]+/)) {
+    const colon = line.indexOf(':')
+    if (colon > 0) headers.append(line.slice(0, colon).trim(), line.slice(colon + 1).trim())
+  }
+  return headers
 }
 
 export { ApiError }

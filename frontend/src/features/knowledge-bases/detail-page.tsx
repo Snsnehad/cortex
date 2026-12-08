@@ -1,10 +1,10 @@
 /**
  * One knowledge base (TASK-12.07): what is in it and how it splits documents; owners and admins
- * edit and delete it here. Uploading and the document table come with TASK-12.08.
+ * edit and delete it here. Its documents are uploaded and followed below (TASK-12.08).
  */
 
 import { ArrowLeft, Pencil, Trash2 } from 'lucide-react'
-import { useState } from 'react'
+import { useCallback, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router'
 
 import { ApiError, type Schemas } from '@/api'
@@ -19,6 +19,8 @@ import { formatBytes } from '@/lib/format'
 import { cn } from '@/lib/utils'
 import { PageTitle } from '@/routes/pages'
 import { useUiStore } from '@/stores/ui'
+
+import { DocumentsSection } from '@/features/documents/documents-section'
 
 import { DeleteKnowledgeBaseDialog } from './delete-dialog'
 import { formatDateTime } from './describe'
@@ -48,6 +50,14 @@ export function KnowledgeBaseDetailPage() {
   const { state, retry, update } = useRequest(orgId && `${orgId}/${kbId}`, () =>
     api.knowledgeBases.get(orgId as string, kbId),
   )
+  // Totals change as documents are added, finish or go: read them again.
+  const refresh = useCallback(() => {
+    if (!orgId) return
+    api.knowledgeBases.get(orgId, kbId).then(
+      (fresh) => update(() => fresh),
+      () => {}, // the totals stay as they were; the table is still right
+    )
+  }, [orgId, kbId, update])
   const [editing, setEditing] = useState(false)
   const [deleting, setDeleting] = useState(false)
 
@@ -123,6 +133,24 @@ export function KnowledgeBaseDetailPage() {
       <div className="grid gap-4 lg:grid-cols-3">
         <Documents knowledgeBase={kb} />
         <Settings knowledgeBase={kb} />
+        {orgId && (
+          <Card className="lg:col-span-3">
+            <CardHeader>
+              <CardTitle>
+                <h2>Files</h2>
+              </CardTitle>
+              <CardDescription>Statuses update while documents are processed.</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <DocumentsSection
+                orgId={orgId}
+                kbId={kb.id}
+                canManage={canManage}
+                onChanged={refresh}
+              />
+            </CardContent>
+          </Card>
+        )}
       </div>
       {orgId && canManage && (
         <>
@@ -174,9 +202,6 @@ function Documents({ knowledgeBase: kb }: { knowledgeBase: KnowledgeBase }) {
             </div>
           ))}
         </dl>
-        <p className="rounded-lg border border-dashed p-4 text-sm text-muted-foreground">
-          Uploading documents and the document list arrive with TASK-12.08.
-        </p>
       </CardContent>
     </Card>
   )

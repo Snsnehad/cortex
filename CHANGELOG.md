@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- 2026-12-08 — Documents in the knowledge base page: drop or choose several files and see each upload's progress (three at a time, each cancellable), with a clear reason for a file refused before or after sending; a table of the documents whose status and processing stage update by themselves until they are ready or failed, and processing again or deleting a document [TASK-12.08].
 - 2026-12-07 — Knowledge base pages: the list (newest first, with document counts), a page for each knowledge base (documents by status and how it splits documents), and for owners and admins creating, editing (only the changes are sent; chunking changes come with a note that existing documents keep their chunks) and deleting it after typing its name [TASK-12.07].
 - 2026-12-07 — Dashboard: knowledge bases, documents by status, passages indexed and storage used across the organization, and your most recent conversations; a usage card waits for the analytics endpoint; owners and admins are offered to create the first knowledge base [TASK-12.06].
 - 2026-12-07 — Sign-in and registration pages: the password rules are checked as you submit (the same as the API's), errors from the server appear next to the field they concern, a wrong password gives one message that does not say which field was wrong, too many attempts say when to try again, and an email already registered offers to sign in instead [TASK-12.05].
