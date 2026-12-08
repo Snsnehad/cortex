@@ -454,6 +454,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - **TASK-13.01 COMPLETED**: analytics endpoints `usage`, `documents`, `retrieval` under `/orgs/{org_id}/analytics` (ADR-053: owners and admins, UTC-day ranges with defaults and a 366-day cap, computed on request with `percentile_cont`, cost from usage events, latency from answers). 20 integration tests plus tenant isolation for the three routes; backend 3094 passed, 1 skipped; mutations 35/35 after five survivors became tests. Checked in-process against the local dev database with the throwaway owner. The OpenAPI document and frontend types were regenerated. ADR-052's reference to the role rules was corrected. Containers started for the tests and stopped again.
 
+- TASK-13.01 CI on main: run 48028906700 SUCCESS (backend, frontend and images).
+
 **Exact next task:** **TASK-12.10**: the analytics page on these endpoints; then TASK-12.06's usage snapshot (stays IN_PROGRESS until built) and TASK-12.12. TASK-13.02 and TASK-13.04 are also unblocked.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
