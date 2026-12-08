@@ -446,6 +446,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - **TASK-12.09 COMPLETED**: chat (`frontend/src/features/chat/`; ADR-051: answers as plain text with citation chips and a source panel, history read whole, the first question asked on the start page). 324 frontend tests (86 for chat); mutations 40/41 + 1 equivalent. Checked end to end in the browser against the real local API, run through a scratch harness outside the repository whose scripted model cites its sources (the fake model cites nothing and there is no LLM key, B-03): ask → cited answer → source panel, a follow-up, a scripted model failure and Ask again, rename, delete, phone and desktop layouts. Four problems found there were fixed (phones could not reach the start view; a hidden label made the page scroll; failed answers showed a time; the panel now keeps its content while closing). The test conversation was deleted; the dev database keeps the 12.06 conversation. Containers and preview entries started for the check and removed again.
 
+- TASK-12.09 CI on main: run 48013871186 SUCCESS (backend, frontend and images).
+
 **Exact next task:** **TASK-12.11**: organization settings, members and roles, account settings. TASK-12.10 (analytics page) needs TASK-13.01's endpoints, as does TASK-12.06's usage snapshot.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
