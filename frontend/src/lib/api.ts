@@ -7,15 +7,12 @@ import { ApiClient, createApi } from '@/api'
 import { authTokenStore } from '@/stores/auth'
 import { createSession } from '@/stores/session'
 
-// Set right below: the client only calls it after a refresh, long after this module ran.
-let onAuthLost: () => void = () => {}
-
 export const client = new ApiClient({
   baseUrl: import.meta.env.VITE_API_ORIGIN ?? '',
   tokens: authTokenStore,
-  onAuthLost: () => onAuthLost(),
+  // Called only after a refresh, long after `session` below is defined.
+  onAuthLost: () => session.expired(),
 })
 
 export const api = createApi(client)
 export const session = createSession(api)
-onAuthLost = session.expired

@@ -88,3 +88,188 @@ describe('service modules', () => {
     expect(calls.every((h) => !h.has('Authorization'))).toBe(true)
   })
 })
+
+/** Every call of every service: method, address, body and whether the access token is sent. A
+ * changed path or a dropped parameter shows up here rather than as a 404 in the browser. */
+describe('every service call', () => {
+  function recordAll() {
+    const calls: string[] = []
+    const fetch = vi.fn(async (input: RequestInfo | URL, init: RequestInit = {}) => {
+      const url = String(input)
+      const token = new Headers(init.headers).get('Authorization') ? 'token' : 'no token'
+      const body = typeof init.body === 'string' ? ` ${init.body}` : ''
+      calls.push(`${init.method} ${url} (${token})${body}`)
+      const answer = url.endsWith('/auth/refresh') ? { access_token: 'tok' } : {}
+      return new Response(JSON.stringify(answer), { status: 200 })
+    })
+    const api = createApi(
+      new ApiClient({
+        tokens: memoryTokenStore('tok'),
+        fetch: fetch as unknown as typeof globalThis.fetch,
+      }),
+    )
+    return { api, calls }
+  }
+
+  it.each<[string, (api: ReturnType<typeof createApi>) => Promise<unknown>, string]>([
+    // Accounts
+    [
+      'register',
+      (api) => api.auth.register({ email: 'a@b.c', password: 'pw', full_name: 'Ada' }),
+      'POST /api/v1/auth/register (no token) {"email":"a@b.c","password":"pw","full_name":"Ada"}',
+    ],
+    ['logout', (api) => api.auth.logout(), 'POST /api/v1/auth/logout (no token)'],
+    ['refresh', (api) => api.auth.refresh(), 'POST /api/v1/auth/refresh (no token)'],
+    [
+      'update me',
+      (api) => api.auth.updateMe({ full_name: 'Ada L.' }),
+      'PATCH /api/v1/auth/me (token) {"full_name":"Ada L."}',
+    ],
+    [
+      'change password',
+      (api) => api.auth.changePassword({ current_password: 'a', new_password: 'b' }),
+      'POST /api/v1/auth/me/password (token) {"current_password":"a","new_password":"b"}',
+    ],
+    // Organizations and members
+    ['list organizations', (api) => api.organizations.list(), 'GET /api/v1/orgs (token)'],
+    [
+      'list organizations, a page',
+      (api) => api.organizations.list({ limit: 20, cursor: 'c2' }),
+      'GET /api/v1/orgs?limit=20&cursor=c2 (token)',
+    ],
+    [
+      'create an organization',
+      (api) => api.organizations.create({ name: 'Acme' }),
+      'POST /api/v1/orgs (token) {"name":"Acme"}',
+    ],
+    [
+      'get an organization',
+      (api) => api.organizations.get('o/1'),
+      'GET /api/v1/orgs/o%2F1 (token)',
+    ],
+    [
+      'rename an organization',
+      (api) => api.organizations.rename('o', { name: 'Beta' }),
+      'PATCH /api/v1/orgs/o (token) {"name":"Beta"}',
+    ],
+    [
+      'add a member',
+      (api) => api.organizations.addMember('o', { email: 'b@c.d', role: 'ADMIN' }),
+      'POST /api/v1/orgs/o/members (token) {"email":"b@c.d","role":"ADMIN"}',
+    ],
+    [
+      'change a role',
+      (api) => api.organizations.changeRole('o', 'u 1', { role: 'MEMBER' }),
+      'PATCH /api/v1/orgs/o/members/u%201 (token) {"role":"MEMBER"}',
+    ],
+    [
+      'remove a member',
+      (api) => api.organizations.removeMember('o', 'u/1'),
+      'DELETE /api/v1/orgs/o/members/u%2F1 (token)',
+    ],
+    // Knowledge bases
+    [
+      'list knowledge bases',
+      (api) => api.knowledgeBases.list('o', { limit: 100, cursor: null }),
+      'GET /api/v1/orgs/o/knowledge-bases?limit=100 (token)',
+    ],
+    [
+      'create a knowledge base',
+      (api) => api.knowledgeBases.create('o', { name: 'Handbook' }),
+      'POST /api/v1/orgs/o/knowledge-bases (token) {"name":"Handbook"}',
+    ],
+    [
+      'get a knowledge base',
+      (api) => api.knowledgeBases.get('o', 'kb'),
+      'GET /api/v1/orgs/o/knowledge-bases/kb (token)',
+    ],
+    [
+      'delete a knowledge base',
+      (api) => api.knowledgeBases.delete('o', 'kb'),
+      'DELETE /api/v1/orgs/o/knowledge-bases/kb (token)',
+    ],
+    // Documents
+    [
+      'list documents with defaults',
+      (api) => api.documents.list('o', 'kb'),
+      'GET /api/v1/orgs/o/knowledge-bases/kb/documents (token)',
+    ],
+    [
+      'get a document',
+      (api) => api.documents.get('o', 'd'),
+      'GET /api/v1/orgs/o/documents/d (token)',
+    ],
+    [
+      'a document’s status',
+      (api) => api.documents.status('o', 'd'),
+      'GET /api/v1/orgs/o/documents/d/status (token)',
+    ],
+    [
+      'delete a document',
+      (api) => api.documents.delete('o', 'd'),
+      'DELETE /api/v1/orgs/o/documents/d (token)',
+    ],
+    // Conversations
+    [
+      'list conversations with defaults',
+      (api) => api.conversations.list('o'),
+      'GET /api/v1/orgs/o/conversations (token)',
+    ],
+    [
+      'create a conversation',
+      (api) => api.conversations.create('o', { knowledge_base_id: 'kb' }),
+      'POST /api/v1/orgs/o/conversations (token) {"knowledge_base_id":"kb"}',
+    ],
+    [
+      'get a conversation',
+      (api) => api.conversations.get('o', 'c'),
+      'GET /api/v1/orgs/o/conversations/c (token)',
+    ],
+    [
+      'rename a conversation',
+      (api) => api.conversations.rename('o', 'c', { title: 'Leave' }),
+      'PATCH /api/v1/orgs/o/conversations/c (token) {"title":"Leave"}',
+    ],
+    [
+      'all of a conversation’s messages',
+      (api) => api.conversations.messages('o', 'c'),
+      'GET /api/v1/orgs/o/conversations/c/messages (token)',
+    ],
+    // Analytics
+    [
+      'usage with the API’s default range',
+      (api) => api.analytics.usage('o'),
+      'GET /api/v1/orgs/o/analytics/usage (token)',
+    ],
+    [
+      'usage per week over a range',
+      (api) =>
+        api.analytics.usage('o', { from: '2026-11-01', to: '2026-11-30', granularity: 'week' }),
+      'GET /api/v1/orgs/o/analytics/usage?from=2026-11-01&to=2026-11-30&granularity=week (token)',
+    ],
+    [
+      'documents report',
+      (api) => api.analytics.documents('o', { from: '2026-12-01' }),
+      'GET /api/v1/orgs/o/analytics/documents?from=2026-12-01 (token)',
+    ],
+    [
+      'retrieval report',
+      (api) => api.analytics.retrieval('o', { from: '2026-12-01', to: '2026-12-07' }),
+      'GET /api/v1/orgs/o/analytics/retrieval?from=2026-12-01&to=2026-12-07 (token)',
+    ],
+    [
+      'retrieval report with the API’s default range',
+      (api) => api.analytics.retrieval('o'),
+      'GET /api/v1/orgs/o/analytics/retrieval (token)',
+    ],
+    [
+      'documents report with the API’s default range',
+      (api) => api.analytics.documents('o'),
+      'GET /api/v1/orgs/o/analytics/documents (token)',
+    ],
+  ])('%s', async (_name, call, expected) => {
+    const { api, calls } = recordAll()
+    await call(api)
+    expect(calls).toEqual([expected])
+  })
+})

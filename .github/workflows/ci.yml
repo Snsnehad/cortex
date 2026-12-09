@@ -142,8 +142,9 @@ jobs:
       - name: Lint (ESLint + Prettier)
         run: npm run lint
 
-      - name: Tests (Vitest)
-        run: npm test
+      # Services, stores and shared libraries/hooks must keep 80 % coverage per file (TASK-12.12).
+      - name: Tests with coverage (Vitest)
+        run: npm run test:coverage
 
       - name: Build (tsc -b + vite)
         run: npm run build

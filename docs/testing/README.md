@@ -6,6 +6,8 @@ Ingestion speed and memory: [ingestion-benchmark.md](ingestion-benchmark.md) (TA
 
 Prompt injection: defences, fixtures, automated results and the (pending) real-model run: [prompt-injection.md](prompt-injection.md) (TASK-10.07).
 
+Frontend: [Frontend tests](#frontend-tests) below (TASK-12.12).
+
 ## Running tests
 
 From the repository root (or the equivalent `uv run pytest …` in `backend/`):
@@ -149,3 +151,25 @@ Likewise, a "stale role" test that demoted the actor *before* the request never 
 3. Not tenant-scoped (no organization in the path): add it to `NOT_TENANT_SCOPED` with the reason. Routes under `/orgs/{org_id}` can never be excused this way.
 
 Routes are discovered from the OpenAPI schema; `include_in_schema=False` under `app/` is forbidden by a test so nothing can hide from the registry.
+
+## Frontend tests
+
+Vitest with Testing Library in jsdom (TASK-12.01, 12.12). From `frontend/`:
+
+| Command | What runs |
+|---|---|
+| `npm test` | every test |
+| `npx vitest run src/features/chat` | one feature |
+| `npm run test:coverage` | every test, then coverage of the API services, stores and shared libraries and hooks: **each file** must reach 80 % of statements, branches, functions and lines, or the run fails. CI runs this. An HTML report lands in `frontend/coverage/` (ignored by git). |
+
+**Measured (2026-12-09, TASK-12.12)**: 514 tests in 14 files; covered code 98.9 % statements, 95.5 % branches, 97.9 % functions, 99.4 % lines; the lowest file, `hooks/use-mobile.ts`, is at 80 % of functions. Stores (`auth`, `org`, `session`, `ui`) are at 100 %. Pages and components are not in the threshold: each feature has its own test file that renders it through the real routes (`src/features/*/*.test.tsx`, `src/routes/shell.test.tsx`).
+
+Conventions the test files share:
+
+* **The API is mocked at `@/lib/api`** with `vi.fn()` per call used; the service modules themselves are tested against a recording `fetch` (`src/api/services.test.ts`: every call's method, address, body and whether the token is sent), and the client against scripted responses (`client.test.ts`: refresh once for many requests, retries, errors, uploads).
+* **Pages are rendered through the real routes** (`createMemoryRouter(routes, …)`) with the stores set directly (`useAuthStore.setState`), and reset to their initial state before each test.
+* **Late answers** use a `deferred()` promise to check loading, kept frames and that a previous organization's answer is never shown.
+* **Dates**: `vi.useFakeTimers({ toFake: ['Date'] })` for "today"; UTC behaviour is checked with `vi.stubEnv('TZ', 'America/New_York')` so it fails on a machine in UTC too.
+* Each task ran a **mutation check** (a scratch script that breaks one line at a time and expects a test to fail); survivors became tests or are recorded as equivalent in TASK_TRACKER.md.
+
+**Not done: Playwright smoke tests** (a stretch in PROJECT_PLAN.md and first on its cut list): a browser download for every CI run and machine for flows the page tests already cover through the real routes; each page was instead checked by hand against the real local API when it was built (TASK_TRACKER.md, per task).

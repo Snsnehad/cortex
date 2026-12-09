@@ -464,6 +464,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-12.06 CI on main: run 48243699539 SUCCESS (backend, frontend and images).
 
-**Exact next task:** **TASK-12.12** (frontend tests). TASK-13.02 and TASK-13.04 are also unblocked.
+- **TASK-12.12 COMPLETED**: frontend coverage measured and enforced (`npm run test:coverage`, run by CI; 80 % per file for services, stores and shared libraries and hooks; @vitest/coverage-v8 added as a dev dependency at Vitest's version). It found `services.ts` at 58 % of lines: a table test now checks every API call. Coverage of the included code 98.9 % statements / 95.5 % branches / 97.9 % functions / 99.4 % lines; stores 100 %. 514 frontend tests; mutations 9/9 after one survivor became a test. `lib/api.ts` lost a never-called placeholder. Playwright smoke tests (stretch) not done: first on the plan's cut list. **PHASE-12 COMPLETED** (M11: UI functional).
+
+**Exact next task:** **TASK-13.02** (Prometheus metrics), then TASK-13.04 (demo data seed script). The plan puts a scope checkpoint at M11, reached now.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

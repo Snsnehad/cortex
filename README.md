@@ -51,6 +51,7 @@ npm ci                 # dependencies from the lockfile (~285 MB in node_modules
 npm run dev            # http://localhost:5173 with hot reload
 npm run lint           # ESLint + Prettier check
 npm test               # Vitest
+npm run test:coverage  # Vitest + coverage (80 % per file for services, stores, libraries; CI runs this)
 npm run build          # type check (tsc -b) + production build into dist/
 npm run api:types      # regenerate src/api/schema.d.ts from src/api/openapi.json
 ```
@@ -75,7 +76,7 @@ cd backend
 uv run pytest                    # unit + integration (needs compose services)
 uv run pytest -m eval            # retrieval evaluation (slow)
 cd ../frontend
-npm test
+npm run test:coverage            # all frontend tests + coverage thresholds
 ```
 
 ## Deployment overview

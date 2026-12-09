@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- 2026-12-09 — Frontend coverage: `npm run test:coverage` (run by CI) fails when any API service, store or shared library falls below 80 % coverage; every API call the frontend makes is now tested for its method, address, body and whether it sends the token [TASK-12.12].
 - 2026-12-09 — Dashboard usage snapshot for owners and admins: the last 7 days' estimated cost, questions, tokens and AI calls, with a link to the analytics page; it loads on its own, so a failure there leaves the rest of the dashboard in place [TASK-12.06].
 - 2026-12-09 — Analytics page for owners and admins: estimated cost, questions, the share not found in the documents and documents processed over the last 7, 30 or 90 days (UTC); cost or tokens per day with a breakdown by kind of call and model; questions per day; how questions ended; answer time per stage; documents by status, processing time and failures. Each chart shows a day's value on hover or keyboard focus and can be read as a table [TASK-12.10].
 - 2026-12-08 — Analytics API for owners and admins: tokens and estimated cost per day, week or month by kind of AI call and model; documents by status with processing time (p50/p95), failures by error code and pages and passages processed; answer latency per stage (p50/p95/p99), questions per day and the share of questions the documents could not answer. Date ranges are whole UTC days (the last 30 by default, at most 366) [TASK-13.01].
