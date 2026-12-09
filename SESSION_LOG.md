@@ -458,6 +458,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - **TASK-12.10 COMPLETED**: analytics page (`frontend/src/features/analytics/`; ADR-054: hand-built HTML column charts in one series colour with a tooltip per day and a table view, periods of 7 / 30 / 90 UTC days in the address, the last figures kept dimmed while a period loads). 475 frontend tests (65 for analytics); mutations 37/39 + 2 equivalent after three survivors became tests. Checked in the browser against the real local API with the throwaway owner: real usage (23,792 tokens over 10 calls), the processed document's timings, empty question figures (the dev database has no chat messages), the 7-day period, desktop, phone and dark mode. Three problems found there were fixed (tooltip over a button, compact token counts in tooltips, model names breaking on phones). Containers and preview entries started for the check and removed again.
 
+- TASK-12.10 CI on main: run 48240756194 SUCCESS (backend, frontend and images).
+
 **Exact next task:** **TASK-12.06's usage snapshot** on the analytics usage endpoint (12.06 stays IN_PROGRESS until built), then TASK-12.12. TASK-13.02 and TASK-13.04 are also unblocked.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
