@@ -134,6 +134,7 @@ async def make_client(
     for app in apps:
         await app.state.db_engine.dispose()
         await app.state.redis.aclose()
+        await app.state.broker.aclose()
 
 
 async def register(client: httpx.AsyncClient, email: str) -> httpx.Response:

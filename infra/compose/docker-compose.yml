@@ -180,6 +180,12 @@ services:
       CORTEX_EMBEDDINGS__CACHE_DIR: /data/models
       HF_HOME: /data/models/huggingface
       HF_HUB_DISABLE_TELEMETRY: "1"
+      # Task metrics (TASK-13.02): /metrics on port 9101 inside the compose network only
+      # (no token, so never published). Prefork processes share their values through files
+      # in /tmp, a fresh tmpfs at every start.
+      CORTEX_WORKER__METRICS_PORT: "9101"
+      CORTEX_WORKER__METRICS_HOST: 0.0.0.0
+      PROMETHEUS_MULTIPROC_DIR: /tmp
     volumes:
       - storage_data:/data/storage
       - model_cache:/data/models

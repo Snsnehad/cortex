@@ -281,6 +281,11 @@ class WorkerSettings(BaseModel):
     # How long the API waits for the broker when enqueueing (Redis down → upload still
     # succeeds; the job stays QUEUED for the reconciler).
     enqueue_timeout_seconds: float = Field(default=2.0, gt=0, le=30)
+    # Prometheus task metrics (TASK-13.02, ADR-055): the worker serves GET /metrics on this
+    # port. None: off. No token: the port must stay inside the private network (never
+    # published), like the database's.
+    metrics_port: int | None = Field(default=None, ge=1, le=65535)
+    metrics_host: str = "127.0.0.1"
 
     @model_validator(mode="after")
     def _check_limits(self) -> Self:

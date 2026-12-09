@@ -34,6 +34,7 @@ from app.rag.embeddings.profiles import ProfileRegistry
 from app.rag.embeddings.sparse import create_sparse_encoder
 from app.rag.index.vector_index import VectorIndex
 from app.rag.llm import create_llm
+from app.rag.llm.metered import MeteredLLM
 from app.rag.retrieval.rerank import create_reranker
 from app.storage import create_storage
 from app.workers.queue import CeleryJobQueue, create_producer
@@ -52,6 +53,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     # instead of connections dropped mid-session.
     await app.state.db_engine.dispose()
     await app.state.redis.aclose()
+    await app.state.broker.aclose()
     await app.state.storage.aclose()
     await app.state.embedder.aclose()
     await app.state.sparse_encoder.aclose()
@@ -100,6 +102,14 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.rate_limits = RateLimitGuard(
         RateLimiter(app.state.redis, key_prefix=settings.rate_limit.key_prefix), settings
     )
+    # The Celery broker, read only to report the queue's depth on /metrics (TASK-13.02);
+    # bounded like enqueueing, so a broker that is down cannot hold a scrape.
+    broker_timeout = settings.worker.enqueue_timeout_seconds
+    app.state.broker = redis.Redis.from_url(
+        settings.worker.broker_url.get_secret_value(),
+        socket_timeout=broker_timeout,
+        socket_connect_timeout=broker_timeout,
+    )
     # File storage (local or S3). Building it touches neither disk nor network.
     app.state.storage = create_storage(settings.storage)
     # Enqueues background jobs (a producer only; connects on first use).
@@ -112,13 +122,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.vector_index = VectorIndex.create(settings)
     app.state.profiles = ProfileRegistry(settings)
     # Answers (TASK-10.01): an HTTP client that connects on the first question.
-    app.state.llm = create_llm(settings.llm)
+    # Timed and its tokens counted for /metrics (TASK-13.02).
+    app.state.llm = MeteredLLM(create_llm(settings.llm))
     app.include_router(api_router, prefix=API_V1_PREFIX)
     if settings.metrics.enabled:  # Prometheus (TASK-09.04); a token in staging/production
         app.include_router(metrics_router)
     register_exception_handlers(app)
     # Health probes and metrics scrapes every few seconds would drown the access log.
-    app.add_middleware(RequestContextMiddleware, quiet_paths=(*HEALTH_PATHS, METRICS_PATH))
+    app.add_middleware(
+        RequestContextMiddleware,
+        quiet_paths=(*HEALTH_PATHS, METRICS_PATH),
+        route_prefixes=(API_V1_PREFIX,),
+    )
 
     logger.info(
         "app.created",

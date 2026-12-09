@@ -208,6 +208,7 @@ async def api_app(test_settings: Settings, db_engine: AsyncEngine) -> AsyncItera
     # What the app's lifespan does on shutdown (ASGITransport does not run the lifespan).
     await application.state.db_engine.dispose()
     await application.state.redis.aclose()
+    await application.state.broker.aclose()
     await application.state.vector_index.aclose()
     await application.state.embedder.aclose()
     await application.state.sparse_encoder.aclose()

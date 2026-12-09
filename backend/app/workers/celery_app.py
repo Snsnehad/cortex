@@ -25,6 +25,7 @@ output is the same structured JSON as the API, with ``task_id`` and ``task_name`
 every line a task emits.
 """
 
+import os
 import time
 from typing import Any
 
@@ -34,11 +35,11 @@ from celery import Celery, signals
 from app.config import Settings, get_settings
 from app.core.logging import configure_logging, get_logger
 from app.rag.embeddings.profiles import EmbeddingConfigurationError, check_embedding_configuration
-from app.workers import runtime
+from app.workers import metrics, runtime
+from app.workers.queue import DEFAULT_QUEUE
 
 logger = get_logger("cortex.worker")
 
-DEFAULT_QUEUE = "cortex"
 TASK_MODULES = ["app.workers.tasks"]
 
 
@@ -106,10 +107,19 @@ def _task_started(task_id: str, task: Any, **_: Any) -> None:
 
 
 @signals.task_postrun.connect
-def _task_finished(task_id: str, state: str | None = None, **_: Any) -> None:
+def _task_finished(
+    task_id: str,
+    task: Any = None,
+    state: str | None = None,
+    retval: object = None,
+    **_: Any,
+) -> None:
     started = _started_at.pop(task_id, None)
-    duration_ms = round((time.perf_counter() - started) * 1000, 1) if started else None
+    seconds = time.perf_counter() - started if started else None
+    duration_ms = round(seconds * 1000, 1) if seconds is not None else None
     logger.info("task.finished", state=state, duration_ms=duration_ms)
+    if seconds is not None and task is not None:
+        metrics.observe_task(task.name, metrics.task_outcome(state, retval), seconds)
     structlog.contextvars.unbind_contextvars("task_id", "task_name")
 
 
@@ -126,9 +136,24 @@ def _check_embedding_configuration(**_: Any) -> None:
     logger.info("worker.embedding_profile", profile=profile.name)
 
 
+@signals.worker_init.connect
+def _start_metrics_server(**_: Any) -> None:
+    """Task metrics for Prometheus (TASK-13.02), when a port is configured."""
+    worker = runtime.current_settings().worker
+    if worker.metrics_port is None:
+        return
+    metrics.start_metrics_server(worker.metrics_port, worker.metrics_host)
+    logger.info(
+        "worker.metrics_serving",
+        port=worker.metrics_port,
+        multiprocess=bool(os.environ.get(metrics.MULTIPROC_ENV)),
+    )
+
+
 @signals.worker_process_shutdown.connect
-def _process_shutdown(**_: Any) -> None:
+def _process_shutdown(pid: int | None = None, **_: Any) -> None:
     runtime.shutdown()
+    metrics.process_exited(pid or os.getpid())
 
 
 @signals.worker_shutdown.connect

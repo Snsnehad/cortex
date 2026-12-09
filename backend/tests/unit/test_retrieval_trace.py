@@ -167,6 +167,7 @@ async def make_client() -> AsyncIterator[Any]:
     for app in apps:
         await app.state.db_engine.dispose()
         await app.state.redis.aclose()
+        await app.state.broker.aclose()
 
 
 async def test_metrics_are_exposed_in_the_prometheus_format(make_client: Any) -> None:

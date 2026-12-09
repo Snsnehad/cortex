@@ -298,6 +298,7 @@ class _AppClient:
         await self.client.aclose()
         await self.app.state.db_engine.dispose()
         await self.app.state.redis.aclose()
+        await self.app.state.broker.aclose()
 
 
 app_client: Callable[[Settings], _AppClient] = _AppClient

@@ -26,6 +26,8 @@ from app.models import JobType
 
 logger = get_logger("cortex.queue")
 
+# The one Celery queue every task goes to (the API counts its depth for /metrics).
+DEFAULT_QUEUE = "cortex"
 INGEST_TASK = "cortex.ingest_document"
 DELETE_TASK = "cortex.delete_document"
 RECONCILE_TASK = "cortex.reconcile_jobs"
