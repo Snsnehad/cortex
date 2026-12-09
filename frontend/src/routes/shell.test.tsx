@@ -182,10 +182,10 @@ describe('app shell', () => {
     expect(screen.getByRole('link', { name: 'Dashboard' })).toBeInTheDocument()
   })
 
-  it('says which task builds each page that is not built yet', async () => {
+  it('tells a member who opens Analytics by its address that it is for owners and admins', async () => {
     signIn()
     renderAt('/analytics')
-    expect(await screen.findByText('This page arrives with TASK-12.10.')).toBeInTheDocument()
+    expect(await screen.findByText('Analytics are for owners and admins')).toBeInTheDocument()
   })
 
   it('on a phone, hides the navigation behind the menu button', async () => {

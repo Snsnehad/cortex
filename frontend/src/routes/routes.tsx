@@ -3,6 +3,7 @@
 import { Navigate, type RouteObject } from 'react-router'
 
 import { RouteError } from '@/components/error-boundary'
+import { AnalyticsPage } from '@/features/analytics/analytics-page'
 import { LoginPage } from '@/features/auth/login-page'
 import { RegisterPage } from '@/features/auth/register-page'
 import { ChatLayout } from '@/features/chat/chat-layout'
@@ -18,7 +19,7 @@ import { SettingsLayout } from '@/features/settings/settings-layout'
 
 import { PublicOnly, RequireAuth } from './guards'
 import { AppLayout } from './layout'
-import { AnalyticsPage, NotFoundPage } from './pages'
+import { NotFoundPage } from './pages'
 
 export const routes: RouteObject[] = [
   {

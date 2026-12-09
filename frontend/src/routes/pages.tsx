@@ -1,7 +1,7 @@
 /**
- * Pages of the shell (TASK-12.04). Each page that later tasks build says so plainly instead of
- * pretending to work: analytics (12.10). Built pages live in features/ (dashboard 12.06,
- * knowledge bases 12.07, chat 12.09, settings 12.11).
+ * Pages of the shell (TASK-12.04): the page title and the not-found page. The pages themselves
+ * live in features/ (dashboard 12.06, knowledge bases 12.07, chat 12.09, analytics 12.10,
+ * settings 12.11).
  */
 
 import type { ReactNode } from 'react'
@@ -30,17 +30,6 @@ export function PageTitle({
     </div>
   )
 }
-
-function Upcoming({ title, task }: { title: string; task: string }) {
-  return (
-    <>
-      <PageTitle title={title} />
-      <EmptyState title="Not built yet" description={`This page arrives with ${task}.`} />
-    </>
-  )
-}
-
-export const AnalyticsPage = () => <Upcoming title="Analytics" task="TASK-12.10" />
 
 export function NotFoundPage() {
   return (

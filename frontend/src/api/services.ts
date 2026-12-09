@@ -193,6 +193,31 @@ export function conversationsApi(client: ApiClient) {
   }
 }
 
+/** A range of whole UTC days, both inclusive (ADR-053); omitted ends take the API's defaults. */
+export interface AnalyticsQuery {
+  from?: string
+  to?: string
+}
+
+export function analyticsApi(client: ApiClient) {
+  const base = (orgId: string) => `${API}/orgs/${seg(orgId)}/analytics`
+  const range = (query: AnalyticsQuery = {}) => ({ from: query.from, to: query.to })
+  return {
+    usage: (orgId: string, query?: AnalyticsQuery & { granularity?: 'day' | 'week' | 'month' }) =>
+      client.request<Schemas['UsageReportOut']>('GET', `${base(orgId)}/usage`, {
+        query: { ...range(query), granularity: query?.granularity },
+      }),
+    documents: (orgId: string, query?: AnalyticsQuery) =>
+      client.request<Schemas['DocumentsReportOut']>('GET', `${base(orgId)}/documents`, {
+        query: range(query),
+      }),
+    retrieval: (orgId: string, query?: AnalyticsQuery) =>
+      client.request<Schemas['RetrievalReportOut']>('GET', `${base(orgId)}/retrieval`, {
+        query: range(query),
+      }),
+  }
+}
+
 /** Every service, over one client. */
 export function createApi(client: ApiClient) {
   return {
@@ -202,6 +227,7 @@ export function createApi(client: ApiClient) {
     documents: documentsApi(client),
     search: searchApi(client),
     conversations: conversationsApi(client),
+    analytics: analyticsApi(client),
   }
 }
 
