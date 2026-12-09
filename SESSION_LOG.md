@@ -460,6 +460,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-12.10 CI on main: run 48240756194 SUCCESS (backend, frontend and images).
 
-**Exact next task:** **TASK-12.06's usage snapshot** on the analytics usage endpoint (12.06 stays IN_PROGRESS until built), then TASK-12.12. TASK-13.02 and TASK-13.04 are also unblocked.
+- **TASK-12.06 COMPLETED**: the dashboard's usage snapshot (owners and admins: the last 7 UTC days' cost, questions, tokens and AI calls from the analytics endpoints, loaded on its own with its own error and retry, linking to the analytics page; ADR-054 amendment). 482 frontend tests (38 for the dashboard); mutations 15/16 + 1 equivalent. Checked in the browser against the real local API with the throwaway owner (same figures as the analytics page, the link, desktop, phone, dark). Also fixed "1 passages indexed". Containers and preview entries started for the check and removed again.
+
+**Exact next task:** **TASK-12.12** (frontend tests). TASK-13.02 and TASK-13.04 are also unblocked.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

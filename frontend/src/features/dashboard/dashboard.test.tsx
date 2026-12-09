@@ -12,6 +12,7 @@ import { useOrgStore } from '@/stores/org'
 import {
   formatBytes,
   loadDashboard,
+  loadUsageSnapshot,
   MAX_KNOWLEDGE_BASE_PAGES,
   RECENT_CONVERSATIONS,
   timeAgo,
@@ -20,10 +21,16 @@ import {
 
 const listKnowledgeBases = vi.fn()
 const listConversations = vi.fn()
+const usage = vi.fn()
+const retrieval = vi.fn()
 vi.mock('@/lib/api', () => ({
   api: {
     knowledgeBases: { list: (...args: unknown[]) => listKnowledgeBases(...args) },
     conversations: { list: (...args: unknown[]) => listConversations(...args) },
+    analytics: {
+      usage: (...args: unknown[]) => usage(...args),
+      retrieval: (...args: unknown[]) => retrieval(...args),
+    },
   },
   session: { logout: vi.fn(), restore: vi.fn() },
 }))
@@ -116,6 +123,8 @@ function renderDashboard() {
 beforeEach(() => {
   listKnowledgeBases.mockReset()
   listConversations.mockReset()
+  usage.mockReset()
+  retrieval.mockReset()
   useAuthStore.setState(useAuthStore.getInitialState(), true)
   useOrgStore.setState(useOrgStore.getInitialState(), true)
 })
@@ -293,13 +302,16 @@ describe('DashboardPage', () => {
     expect(link).toHaveAttribute('href', '/chat/conv-1')
     expect(link).toHaveTextContent('Handbook')
     expect(link).toHaveTextContent('just now')
-    expect(screen.getByRole('heading', { name: 'Usage and cost' })).toBeInTheDocument()
+    // Usage is for owners and admins (the analytics endpoints refuse members).
+    expect(screen.queryByRole('heading', { name: /Usage/ })).not.toBeInTheDocument()
+    expect(usage).not.toHaveBeenCalled()
+    expect(retrieval).not.toHaveBeenCalled()
     expect(listKnowledgeBases).toHaveBeenCalledWith('org-1', { limit: 100, cursor: null })
   })
 
   it('says when nothing failed and when nothing was asked yet', async () => {
     signIn([member('org-1', 'Acme', 'MEMBER')])
-    listKnowledgeBases.mockResolvedValue(page([kb('kb-1', 'Handbook')]))
+    listKnowledgeBases.mockResolvedValue(page([kb('kb-1', 'Handbook', {}, { chunk_count: 1 })]))
     listConversations.mockResolvedValue(page([]))
 
     renderDashboard()
@@ -308,6 +320,7 @@ describe('DashboardPage', () => {
       '[data-slot=card]',
     )
     expect(failed).toHaveTextContent('None')
+    expect(screen.getByText('1 passage indexed')).toBeInTheDocument()
     expect(screen.getByText('No documents uploaded yet.')).toBeInTheDocument()
     expect(screen.getByText('You have not asked anything yet.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Start a conversation' })).toHaveAttribute(
@@ -428,5 +441,194 @@ describe('DashboardPage', () => {
       await screen.findByRole('heading', { name: 'You are not in an organization' }),
     ).toBeInTheDocument()
     expect(listKnowledgeBases).not.toHaveBeenCalled()
+  })
+})
+
+// --- usage snapshot (owners and admins) ------------------------------------------------------
+
+const RANGE = { from: '2026-12-02', to: '2026-12-08' }
+
+function usageReport(
+  totals: { events: number; input_tokens: number; output_tokens: number; cost_usd: string },
+  range = RANGE,
+): Schemas['UsageReportOut'] {
+  return { range, granularity: 'day', totals, series: [] }
+}
+
+function retrievalReport(perDay: [string, number][], range = RANGE): Schemas['RetrievalReportOut'] {
+  const none = { count: 0, p50: null, p95: null, p99: null }
+  return {
+    range,
+    latency_ms: { retrieval: none, rerank: none, generation: none, total: none },
+    questions_per_day: perDay.map(([day, questions]) => ({ day, questions, failed: 0 })),
+    outcomes: { answered: 0, not_found: 0, withheld: 0, failed: 0 },
+    not_found_rate: null,
+  }
+}
+
+const SPENT = usageReport({
+  events: 12_345,
+  input_tokens: 1_200_000,
+  output_tokens: 34_000,
+  cost_usd: '18.504200',
+})
+
+function oneKnowledgeBase() {
+  listKnowledgeBases.mockResolvedValue(page([kb('kb-1', 'Handbook', { READY: 1 })]))
+  listConversations.mockResolvedValue(page([]))
+}
+
+const usageCard = () =>
+  screen
+    .getByRole('heading', { name: 'Usage, last 7 days' })
+    .closest('[data-slot=card]') as HTMLElement
+
+const figures = (card: HTMLElement) =>
+  within(card)
+    .getAllByRole('term')
+    .map((term) => [term.textContent, term.nextElementSibling?.textContent])
+
+describe('loadUsageSnapshot', () => {
+  it('reads the last 7 UTC days and adds up tokens and questions', async () => {
+    usage.mockResolvedValue(SPENT)
+    retrieval.mockResolvedValue(
+      retrievalReport([
+        ['2026-12-03', 4],
+        ['2026-12-08', 9],
+      ]),
+    )
+    const fake = { analytics: { usage, retrieval } } as unknown as Api
+
+    // 23:30 in New York on 7 December is already 8 December in UTC.
+    const snapshot = await loadUsageSnapshot(fake, 'org-1', new Date('2026-12-07T23:30:00-05:00'))
+
+    expect(usage).toHaveBeenCalledWith('org-1', RANGE)
+    expect(retrieval).toHaveBeenCalledWith('org-1', RANGE)
+    expect(snapshot).toEqual({
+      range: RANGE,
+      cost: 18.5042,
+      tokens: 1_234_000,
+      calls: 12_345,
+      questions: 13,
+    })
+  })
+})
+
+describe('the usage snapshot', () => {
+  it.each(['OWNER', 'ADMIN'] as const)(
+    'shows an %s the last 7 days’ cost, questions, tokens and calls',
+    async (role) => {
+      signIn([member('org-1', 'Acme', role)])
+      oneKnowledgeBase()
+      usage.mockResolvedValue(SPENT)
+      retrieval.mockResolvedValue(retrievalReport([['2026-12-05', 3]]))
+
+      renderDashboard()
+
+      await screen.findByRole('heading', { name: 'Usage, last 7 days' })
+      const card = usageCard()
+      expect(await within(card).findByText('Estimated cost')).toBeInTheDocument()
+      expect(figures(card)).toEqual([
+        ['Estimated cost', '$18.50'],
+        ['Questions', '3'],
+        ['Tokens', '1.2M'],
+        ['AI calls', '12.3K'],
+      ])
+      expect(card).toHaveTextContent('2 Dec – 8 Dec · days in UTC')
+      expect(within(card).getByRole('link', { name: 'Open analytics' })).toHaveAttribute(
+        'href',
+        '/analytics?days=7',
+      )
+    },
+  )
+
+  it('shows small amounts and an empty week as they are', async () => {
+    signIn([member('org-1', 'Acme', 'OWNER')])
+    oneKnowledgeBase()
+    usage.mockResolvedValue(
+      usageReport({ events: 0, input_tokens: 0, output_tokens: 0, cost_usd: '0.000000' }),
+    )
+    retrieval.mockResolvedValue(retrievalReport([]))
+
+    renderDashboard()
+
+    await screen.findByRole('heading', { name: 'Usage, last 7 days' })
+    expect(await within(usageCard()).findByText('Estimated cost')).toBeInTheDocument()
+    expect(figures(usageCard())).toEqual([
+      ['Estimated cost', '$0.00'],
+      ['Questions', '0'],
+      ['Tokens', '0'],
+      ['AI calls', '0'],
+    ])
+  })
+
+  it('loads on its own: the rest of the dashboard shows first, and a failure stays in the card', async () => {
+    signIn([member('org-1', 'Acme', 'OWNER')])
+    oneKnowledgeBase()
+    const first = deferred<Schemas['UsageReportOut']>()
+    usage.mockReturnValueOnce(first.promise).mockResolvedValue(SPENT)
+    retrieval.mockResolvedValue(retrievalReport([]))
+
+    renderDashboard()
+
+    await screen.findByRole('heading', { name: 'Documents by status' })
+    expect(within(usageCard()).getByRole('status')).toHaveTextContent('Loading usage')
+    expect(usageCard()).toHaveTextContent('Days in UTC')
+
+    await act(async () =>
+      first.reject(
+        new ApiError({ status: 500, code: 'INTERNAL', message: 'Something went wrong.' }),
+      ),
+    )
+    const alert = await within(usageCard()).findByRole('alert')
+    expect(alert).toHaveTextContent('Usage could not be loaded')
+    expect(screen.getByRole('heading', { name: 'Documents by status' })).toBeInTheDocument()
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+
+    await userEvent.click(within(alert).getByRole('button', { name: 'Try again' }))
+    expect(await within(usageCard()).findByText('$18.50')).toBeInTheDocument()
+    expect(usage).toHaveBeenCalledTimes(2)
+  })
+
+  it('is not shown when the organization has no knowledge bases yet', async () => {
+    signIn([member('org-1', 'Acme', 'OWNER')])
+    listKnowledgeBases.mockResolvedValue(page([]))
+    listConversations.mockResolvedValue(page([]))
+
+    renderDashboard()
+
+    await screen.findByRole('heading', { name: 'No knowledge bases yet' })
+    expect(screen.queryByRole('heading', { name: /Usage/ })).not.toBeInTheDocument()
+    expect(usage).not.toHaveBeenCalled()
+  })
+
+  it('follows the organization: another one’s usage is read, a member’s is not', async () => {
+    signIn([
+      member('org-1', 'Acme', 'OWNER'),
+      member('org-2', 'Beta', 'ADMIN'),
+      member('org-3', 'Gamma', 'MEMBER'),
+    ])
+    oneKnowledgeBase()
+    usage.mockImplementation((org: string) =>
+      Promise.resolve(
+        org === 'org-1'
+          ? SPENT
+          : usageReport({ events: 2, input_tokens: 5, output_tokens: 0, cost_usd: '0.002500' }),
+      ),
+    )
+    retrieval.mockResolvedValue(retrievalReport([]))
+
+    renderDashboard()
+    expect(await screen.findByText('$18.50')).toBeInTheDocument()
+
+    act(() => useOrgStore.setState({ currentOrgId: 'org-2' }))
+    expect(await screen.findByText('$0.0025')).toBeInTheDocument()
+    expect(screen.queryByText('$18.50')).not.toBeInTheDocument()
+    expect(usage).toHaveBeenLastCalledWith('org-2', expect.anything())
+
+    act(() => useOrgStore.setState({ currentOrgId: 'org-3' }))
+    await screen.findByRole('heading', { name: 'Documents by status' })
+    expect(screen.queryByRole('heading', { name: /Usage/ })).not.toBeInTheDocument()
+    expect(usage).toHaveBeenCalledTimes(2)
   })
 })

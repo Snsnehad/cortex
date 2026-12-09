@@ -1,7 +1,8 @@
 /**
  * The dashboard (TASK-12.06): knowledge bases, documents by status and the user's recent
- * conversations in the current organization. Switching organization reloads it, and a slow
- * answer for the previous organization is never shown for the new one.
+ * conversations in the current organization, and for owners and admins a usage snapshot of the
+ * last 7 days. Switching organization reloads it, and a slow answer for the previous
+ * organization is never shown for the new one.
  */
 
 import { AlertTriangle, ArrowRight, MessagesSquare } from 'lucide-react'
@@ -9,7 +10,15 @@ import { Link } from 'react-router'
 
 import { EmptyState, ErrorState, LoadingState } from '@/components/states'
 import { buttonVariants } from '@/components/ui/button'
-import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card'
+import {
+  Card,
+  CardAction,
+  CardContent,
+  CardDescription,
+  CardHeader,
+  CardTitle,
+} from '@/components/ui/card'
+import { formatCompact, formatCost, shortDay } from '@/features/analytics/report'
 import { useMembership } from '@/hooks/use-membership'
 import { useRequest } from '@/hooks/use-request'
 import { api } from '@/lib/api'
@@ -21,9 +30,11 @@ import {
   type DashboardData,
   formatBytes,
   loadDashboard,
+  loadUsageSnapshot,
   timeAgo,
   totals,
   type Totals,
+  USAGE_DAYS,
   VISIBLE_STATUSES,
 } from './summary'
 
@@ -50,12 +61,22 @@ export function DashboardPage() {
       {state.status === 'failed' && (
         <ErrorState error={state.error} title="The dashboard could not be loaded" onRetry={retry} />
       )}
-      {state.status === 'ready' && <Overview data={state.data} canManage={canManage} />}
+      {state.status === 'ready' && (
+        <Overview data={state.data} canManage={canManage} orgId={orgId} />
+      )}
     </>
   )
 }
 
-function Overview({ data, canManage }: { data: DashboardData; canManage: boolean }) {
+function Overview({
+  data,
+  canManage,
+  orgId,
+}: {
+  data: DashboardData
+  canManage: boolean
+  orgId: string | null
+}) {
   if (data.knowledgeBases.length === 0) {
     return (
       <EmptyState
@@ -95,7 +116,7 @@ function Overview({ data, canManage }: { data: DashboardData; canManage: boolean
         <Stat
           label="Ready to search"
           value={sums.byStatus.READY}
-          detail={`${sums.chunks.toLocaleString('en')} passages indexed`}
+          detail={`${sums.chunks.toLocaleString('en')} ${sums.chunks === 1 ? 'passage' : 'passages'} indexed`}
         />
         <Stat
           label="Failed"
@@ -108,17 +129,58 @@ function Overview({ data, canManage }: { data: DashboardData; canManage: boolean
         <DocumentsByStatus totals={sums} />
         <RecentConversations conversations={data.conversations} names={names} />
       </div>
-      <Card>
-        <CardHeader>
-          <CardTitle>
-            <h2>Usage and cost</h2>
-          </CardTitle>
-          <CardDescription>
-            Questions asked, tokens and estimated cost appear here once analytics is available
-            (TASK-13.01).
-          </CardDescription>
-        </CardHeader>
-      </Card>
+      {canManage && orgId && <UsageCard orgId={orgId} />}
+    </div>
+  )
+}
+
+/** Owners and admins: the last 7 days' usage, loaded on its own so a failure here leaves the
+ * rest of the dashboard in place. */
+function UsageCard({ orgId }: { orgId: string }) {
+  const { state, retry } = useRequest(orgId, () => loadUsageSnapshot(api, orgId))
+  return (
+    <Card>
+      <CardHeader>
+        <CardTitle>
+          <h2>Usage, last {USAGE_DAYS} days</h2>
+        </CardTitle>
+        <CardDescription>
+          {state.status === 'ready'
+            ? `${shortDay(state.data.range.from)} – ${shortDay(state.data.range.to)} · days in UTC`
+            : 'Days in UTC'}
+        </CardDescription>
+        <CardAction>
+          <Link
+            to={`/analytics?days=${USAGE_DAYS}`}
+            className={buttonVariants({ variant: 'outline', size: 'sm' })}
+          >
+            Open analytics <ArrowRight aria-hidden />
+          </Link>
+        </CardAction>
+      </CardHeader>
+      <CardContent>
+        {state.status === 'loading' && <LoadingState label="Loading usage…" />}
+        {state.status === 'failed' && (
+          <ErrorState error={state.error} title="Usage could not be loaded" onRetry={retry} />
+        )}
+        {state.status === 'ready' && (
+          <dl className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+            <Figure label="Estimated cost" value={formatCost(state.data.cost)} />
+            <Figure label="Questions" value={formatCompact(state.data.questions)} />
+            <Figure label="Tokens" value={formatCompact(state.data.tokens)} />
+            <Figure label="AI calls" value={formatCompact(state.data.calls)} />
+          </dl>
+        )}
+      </CardContent>
+    </Card>
+  )
+}
+
+function Figure({ label, value }: { label: string; value: string }) {
+  return (
+    <div>
+      <dt className="text-sm text-muted-foreground">{label}</dt>
+      <dd className="text-xl font-semibold tracking-tight tabular-nums">{value}</dd>
     </div>
   )
 }

@@ -1,10 +1,11 @@
 /**
  * What the dashboard shows, from the API's existing resources (TASK-12.06): the knowledge
- * bases (each carries its own stats), and the user's most recent conversations. There is no
- * usage endpoint until TASK-13.01, so the dashboard does not guess one.
+ * bases (each carries its own stats), the user's most recent conversations and, for owners and
+ * admins, a usage snapshot of the last 7 UTC days from the analytics endpoints (TASK-13.01).
  */
 
 import type { Api, Schemas } from '@/api'
+import { periodRange } from '@/features/analytics/report'
 import { loadAllKnowledgeBases, MAX_KNOWLEDGE_BASE_PAGES } from '@/lib/knowledge-bases'
 
 export { formatBytes, timeAgo } from '@/lib/format'
@@ -53,4 +54,36 @@ export async function loadDashboard(api: Api, orgId: string): Promise<DashboardD
     api.conversations.list(orgId, { limit: RECENT_CONVERSATIONS }),
   ])
   return { knowledgeBases: kbs.items, partial: kbs.partial, conversations: conversations.items }
+}
+
+/** The usage snapshot's period: the last 7 UTC days, today included (as the analytics page's). */
+export const USAGE_DAYS = 7
+
+export interface UsageSnapshot {
+  range: { from: string; to: string }
+  cost: number
+  tokens: number
+  calls: number
+  questions: number
+}
+
+/** Owners and admins only (the analytics endpoints refuse members). */
+export async function loadUsageSnapshot(
+  api: Api,
+  orgId: string,
+  now: Date = new Date(),
+): Promise<UsageSnapshot> {
+  const range = periodRange(USAGE_DAYS, now)
+  const [usage, retrieval] = await Promise.all([
+    api.analytics.usage(orgId, range),
+    api.analytics.retrieval(orgId, range),
+  ])
+  const { totals } = usage
+  return {
+    range: usage.range,
+    cost: Number(totals.cost_usd),
+    tokens: totals.input_tokens + totals.output_tokens,
+    calls: totals.events,
+    questions: retrieval.questions_per_day.reduce((sum, day) => sum + day.questions, 0),
+  }
 }
