@@ -212,3 +212,55 @@ def test_noisy_loggers_are_tamed() -> None:
 
     assert logging.getLogger("uvicorn.access").disabled
     assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
+
+
+class _Credentials:
+    """A value whose repr holds a secret under a harmless name, like a request body."""
+
+    def __init__(self, password: str) -> None:
+        self.password = password
+
+    def __repr__(self) -> str:
+        return f"Credentials(password={self.password!r})"
+
+
+def _fail_while_holding_secrets() -> None:
+    body = _Credentials("hunter2-in-a-body")  # noqa: F841 — a local the traceback could show
+    params = {"host": "db", "password": "db-pass-in-params"}  # noqa: F841
+    raise RuntimeError("the database refused the connection")
+
+
+@pytest.mark.parametrize("log_format", ["json", "console"])
+def test_tracebacks_never_include_local_variables(
+    capsys: pytest.CaptureFixture[str], log_format: str
+) -> None:
+    """Redaction cannot see a password inside another value, so locals are never logged."""
+    configure(log_format=log_format)
+
+    try:
+        _fail_while_holding_secrets()
+    except RuntimeError:
+        get_logger("cortex.test").exception("request.failed")
+
+    output = capsys.readouterr().out
+    assert "hunter2-in-a-body" not in output
+    assert "db-pass-in-params" not in output
+    assert "the database refused the connection" in output
+    assert "_fail_while_holding_secrets" in output  # frames are still there
+
+
+def test_structured_tracebacks_keep_frames_without_locals(
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    configure()
+
+    try:
+        _fail_while_holding_secrets()
+    except RuntimeError:
+        get_logger("cortex.test").exception("request.failed")
+
+    [line] = json_lines(capsys.readouterr().out)
+    [error] = line["exception"]
+    assert error["exc_type"] == "RuntimeError"
+    assert [frame["name"] for frame in error["frames"]][-1] == "_fail_while_holding_secrets"
+    assert all("locals" not in frame or frame["locals"] is None for frame in error["frames"])

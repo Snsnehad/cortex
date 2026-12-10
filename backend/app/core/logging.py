@@ -10,6 +10,10 @@ or as coloured human-readable text (``console``, local development only).
 
 Redaction is defence in depth: code should never log secrets in the first place, but if a
 password, token or credential-bearing URL slips into an event, it is masked before output.
+
+Tracebacks never include the frames' local variables. Redaction cannot clean them: a
+password sits inside values whose names say nothing (a request body, a model's repr,
+database connection parameters), and those were written to every environment's logs.
 """
 
 import logging
@@ -48,6 +52,12 @@ _BEARER = re.compile(r"(?i)\b(bearer)\s+[A-Za-z0-9._~+/=-]+")
 _URL_CREDENTIALS = re.compile(r"(?i)\b([a-z][a-z0-9+.-]*://[^:/@\s]*):[^@\s]+@")
 
 _HANDLER_MARKER = "_cortex_handler"
+
+# Structured tracebacks: type, message and frames (file, line, function), never the frames'
+# local variables (structlog's default ``dict_tracebacks`` shows them).
+_render_traceback = structlog.processors.ExceptionRenderer(
+    structlog.tracebacks.ExceptionDictTransformer(show_locals=False)
+)
 
 # Libraries that log every outgoing request at INFO; readiness probes would flood the logs.
 _QUIET_LIBRARIES = ("httpx", "httpcore")
@@ -123,13 +133,14 @@ def _shared_processors() -> list[Processor]:
 
 def _render_processors(log_format: Literal["json", "console"]) -> list[Processor]:
     if log_format == "json":
-        # Tracebacks become structured data; redact again because exception messages are
-        # only materialised at this point.
+        # Tracebacks become structured data, without local variables; redact again because
+        # exception messages are only materialised at this point.
         return [
-            structlog.processors.dict_tracebacks,
+            _render_traceback,
             redact_sensitive_data,
             structlog.processors.JSONRenderer(),
         ]
+    # Plain text tracebacks (the standard library's: no local variables).
     return [
         structlog.processors.format_exc_info,
         redact_sensitive_data,

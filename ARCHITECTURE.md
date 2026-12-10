@@ -219,7 +219,7 @@ flowchart TD
 
 ## 11. Observability
 
-* **Logs**: `structlog` JSON to stdout; every line carries `request_id`, `org_id`, `user_id` (ids only), and task id in workers. A redaction processor masks keys like `password`, `token`, `authorization`, `api_key`, `secret`; document text is never logged (only lengths/hashes).
+* **Logs**: `structlog` JSON to stdout; every line carries `request_id`, `org_id`, `user_id` (ids only), and task id in workers. A redaction processor masks keys like `password`, `token`, `authorization`, `api_key`, `secret`; document text is never logged (only lengths/hashes); tracebacks never include local variables (ADR-056).
 * **Metrics**: `prometheus-client` — HTTP latency/status histograms, retrieval stage latencies, LLM latency and tokens, Celery task durations/outcomes, queue depth. Grafana dashboards provisioned from files (`infra/monitoring`). Optional compose profile `monitoring`.
 * **Business analytics**: `usage_events` (tokens, cost estimate, latency) and per-message retrieval/generation latency columns in PostgreSQL power the analytics API.
 
