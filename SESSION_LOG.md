@@ -472,6 +472,8 @@ Newest session first. Each entry is the handoff for the next session.
 - TASK-13.02 CI on main: run 48261066217 SUCCESS (backend, frontend and images).
 - **Error logs fixed (ADR-056)**: tracebacks in the JSON logs no longer include the frames' local variables, which had shown a failed login's password (inside the request body) and the database password (inside the driver's connection parameters) in every environment; redaction could not see them. Frames, type and message remain; the console format never had locals. 3 new tests (a direct log call in both formats, a request that fails while carrying a password); with the old renderer put back, all three JSON cases fail showing the password. Backend 3146 passed, 1 skipped. Containers started for the tests and stopped again.
 
+- Error-log fix CI on main: run 48515626695 SUCCESS (backend, frontend and images).
+
 **Exact next task:** **TASK-13.04** (demo data seed script).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
