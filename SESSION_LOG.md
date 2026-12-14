@@ -475,6 +475,8 @@ Newest session first. Each entry is the handoff for the next session.
 - Error-log fix CI on main: run 48515626695 SUCCESS (backend, frontend and images).
 - **TASK-13.04 COMPLETED**: demo data seed (`uv run python -m scripts.seed_demo`, ADR-057): one sample organization with a fixed id and 90 days of documents, processing runs, questions and usage events for the analytics pages; a second run changes nothing, `--refresh` recreates only that organization. Rows only (the owner was asked whether to also ingest real documents; the question was interrupted and the lighter option was taken). 12 new tests, one signing in through the real API and reading the three analytics endpoints; backend 3158 passed, 1 skipped; mutations 14/14. Run on the local dev database for the throwaway owner (4 s, 380 questions, 990 usage events; second run no change). Not looked at in the browser: the throwaway password could not be retrieved. Containers and preview entries started for the checks and stopped again. **PHASE-13 COMPLETED** (13.03 Grafana dashboards, a stretch, not started).
 
+- TASK-13.04 CI on main: run 49231940748 SUCCESS (backend, frontend and images).
+
 **Exact next task:** **TASK-14.01** (evaluation corpus).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
