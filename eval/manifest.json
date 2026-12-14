@@ -1,0 +1,299 @@
+{
+  "description": "Retrieval evaluation corpus (TASK-14.01). Built by `uv run python -m scripts.eval_corpus` in backend/; files go to eval/corpus/ (not committed). Licences were checked on 2026-12-14.",
+  "documents": [
+    {
+      "id": "nist-sp-800-63-4",
+      "file": "NIST.SP.800-63-4.pdf",
+      "format": "pdf",
+      "title": "NIST SP 800-63-4: Digital Identity Guidelines",
+      "publisher": "NIST",
+      "licence": "Public domain in the United States: a work of the US federal government (17 U.S.C. §105)",
+      "licence_url": "https://www.nist.gov/oism/copyrights",
+      "build": "copy",
+      "sources": [
+        {
+          "file": "NIST.SP.800-63-4.pdf",
+          "url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63-4.pdf",
+          "sha256": "2f5b107de218a0fc3fe7f7e91b2ece5babb001eda5745b7c568a3cc876002f2d"
+        }
+      ],
+      "sha256": "2f5b107de218a0fc3fe7f7e91b2ece5babb001eda5745b7c568a3cc876002f2d",
+      "bytes": 858054,
+      "pages": 96
+    },
+    {
+      "id": "nist-sp-800-63b-4",
+      "file": "NIST.SP.800-63B-4.pdf",
+      "format": "pdf",
+      "title": "NIST SP 800-63B-4: Authentication and Authenticator Management",
+      "publisher": "NIST",
+      "licence": "Public domain in the United States: a work of the US federal government (17 U.S.C. §105)",
+      "licence_url": "https://www.nist.gov/oism/copyrights",
+      "build": "copy",
+      "sources": [
+        {
+          "file": "NIST.SP.800-63B-4.pdf",
+          "url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-63B-4.pdf",
+          "sha256": "d9ab89576b5ae2cfb3ba37781110788dea27a85a5079496dbfc1a79834670afd"
+        }
+      ],
+      "sha256": "d9ab89576b5ae2cfb3ba37781110788dea27a85a5079496dbfc1a79834670afd",
+      "bytes": 993734,
+      "pages": 129
+    },
+    {
+      "id": "nist-sp-800-61r3",
+      "file": "NIST.SP.800-61r3.pdf",
+      "format": "pdf",
+      "title": "NIST SP 800-61r3: Incident Response Recommendations and Considerations for Cybersecurity Risk Management",
+      "publisher": "NIST",
+      "licence": "Public domain in the United States: a work of the US federal government (17 U.S.C. §105)",
+      "licence_url": "https://www.nist.gov/oism/copyrights",
+      "build": "copy",
+      "sources": [
+        {
+          "file": "NIST.SP.800-61r3.pdf",
+          "url": "https://nvlpubs.nist.gov/nistpubs/SpecialPublications/NIST.SP.800-61r3.pdf",
+          "sha256": "e5593d6bb85daecec7e8d9549400c7b3473bcc3f06e469c82218073afa7fba2d"
+        }
+      ],
+      "sha256": "e5593d6bb85daecec7e8d9549400c7b3473bcc3f06e469c82218073afa7fba2d",
+      "bytes": 1040566,
+      "pages": 48
+    },
+    {
+      "id": "irs-p15-2026",
+      "file": "irs-p15-2026.pdf",
+      "format": "pdf",
+      "title": "IRS Publication 15 (2026): (Circular E), Employer's Tax Guide",
+      "publisher": "Internal Revenue Service",
+      "licence": "Public domain in the United States: a work of the US federal government (17 U.S.C. §105)",
+      "licence_url": "https://www.usa.gov/government-copyright",
+      "build": "copy",
+      "sources": [
+        {
+          "file": "p15--2026.pdf",
+          "url": "https://www.irs.gov/pub/irs-prior/p15--2026.pdf",
+          "sha256": "b46c3622439d8521e3a0faca4cd5b5ece3451b526f65f06a5e38d5c9f804c88b"
+        }
+      ],
+      "sha256": "b46c3622439d8521e3a0faca4cd5b5ece3451b526f65f06a5e38d5c9f804c88b",
+      "bytes": 1713916,
+      "pages": 59
+    },
+    {
+      "id": "irs-p463-2025",
+      "file": "irs-p463-2025.pdf",
+      "format": "pdf",
+      "title": "IRS Publication 463 (2025): Travel, Gift, and Car Expenses",
+      "publisher": "Internal Revenue Service",
+      "licence": "Public domain in the United States: a work of the US federal government (17 U.S.C. §105)",
+      "licence_url": "https://www.usa.gov/government-copyright",
+      "build": "copy",
+      "sources": [
+        {
+          "file": "p463--2025.pdf",
+          "url": "https://www.irs.gov/pub/irs-prior/p463--2025.pdf",
+          "sha256": "ddc3bb15e437bd65c37da2036debdae78c1a0bf5a080b19d5301c81f5ec5ae5d"
+        }
+      ],
+      "sha256": "ddc3bb15e437bd65c37da2036debdae78c1a0bf5a080b19d5301c81f5ec5ae5d",
+      "bytes": 1851538,
+      "pages": 62
+    },
+    {
+      "id": "irs-p334-2025",
+      "file": "irs-p334-2025.pdf",
+      "format": "pdf",
+      "title": "IRS Publication 334 (2025): Tax Guide for Small Business",
+      "publisher": "Internal Revenue Service",
+      "licence": "Public domain in the United States: a work of the US federal government (17 U.S.C. §105)",
+      "licence_url": "https://www.usa.gov/government-copyright",
+      "build": "copy",
+      "sources": [
+        {
+          "file": "p334--2025.pdf",
+          "url": "https://www.irs.gov/pub/irs-prior/p334--2025.pdf",
+          "sha256": "722639ba7bfd6f5348234b58d21e1afd8cb0c04895138bd5c4539142dde6c60a"
+        }
+      ],
+      "sha256": "722639ba7bfd6f5348234b58d21e1afd8cb0c04895138bd5c4539142dde6c60a",
+      "bytes": 2714784,
+      "pages": 57
+    },
+    {
+      "id": "pep-8",
+      "file": "pep-0008-style-guide.docx",
+      "format": "docx",
+      "title": "PEP 8 – Style Guide for Python Code",
+      "publisher": "Python Software Foundation (PEP authors)",
+      "licence": "Public domain (the PEP's own Copyright section: \"This document has been placed in the public domain.\")",
+      "licence_url": "https://peps.python.org/pep-0008/#copyright",
+      "build": "rst-docx",
+      "notice": "Source: https://peps.python.org/pep-0008/ (placed in the public domain by its authors). Converted from reStructuredText to Word for the Cortex evaluation corpus.",
+      "sources": [
+        {
+          "file": "pep-0008.rst",
+          "url": "https://raw.githubusercontent.com/python/peps/627d51359373eac23c1d9af4fa1b486a4242b95d/peps/pep-0008.rst",
+          "sha256": "6028935c6cb2c674d5f4d512c7ba6ce2923713b1c47ce1a78adc690db817fc5d"
+        }
+      ],
+      "sha256": "d4616a00ec741754a7dea5815c77261fbf6a46a2ed8c3884ad68d1bd19aeafc5",
+      "bytes": 19268,
+      "pages": null
+    },
+    {
+      "id": "pep-257",
+      "file": "pep-0257-docstring-conventions.docx",
+      "format": "docx",
+      "title": "PEP 257 – Docstring Conventions",
+      "publisher": "Python Software Foundation (PEP authors)",
+      "licence": "Public domain (the PEP's own Copyright section: \"This document has been placed in the public domain.\")",
+      "licence_url": "https://peps.python.org/pep-0257/#copyright",
+      "build": "rst-docx",
+      "notice": "Source: https://peps.python.org/pep-0257/ (placed in the public domain by its authors). Converted from reStructuredText to Word for the Cortex evaluation corpus.",
+      "sources": [
+        {
+          "file": "pep-0257.rst",
+          "url": "https://raw.githubusercontent.com/python/peps/627d51359373eac23c1d9af4fa1b486a4242b95d/peps/pep-0257.rst",
+          "sha256": "7db41c5aaea3bfde0463307c72b38d735dc604491cadd059d7f9fe94b8142c0e"
+        }
+      ],
+      "sha256": "600f249c0f500302edfcd9a28f1827107210373d663c5f450c62b3138e3b1a52",
+      "bytes": 5778,
+      "pages": null
+    },
+    {
+      "id": "google-code-review",
+      "file": "google-code-review-guide.md",
+      "format": "md",
+      "title": "Google Engineering Practices: How to Do a Code Review",
+      "publisher": "Google LLC",
+      "licence": "CC BY 3.0",
+      "licence_url": "https://creativecommons.org/licenses/by/3.0/",
+      "build": "markdown",
+      "notice": "Adapted from \"How to do a code review\" in Google Engineering Practices Documentation (https://github.com/google/eng-practices), © Google LLC, licensed under CC BY 3.0 (https://creativecommons.org/licenses/by/3.0/). Changes: the pages were joined into one file, each page's highest heading put on level 2, heading anchors removed and relative links reduced to their text.",
+      "sources": [
+        {
+          "file": "eng-index.md",
+          "url": "https://raw.githubusercontent.com/google/eng-practices/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/index.md",
+          "sha256": "06299c5d45d89545f612b5fb3beca928ffe6663ae1db5c028da32d6110121ee1"
+        },
+        {
+          "file": "eng-standard.md",
+          "url": "https://raw.githubusercontent.com/google/eng-practices/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/standard.md",
+          "sha256": "c37144f9f8880092c3d48cd22a4e4ce30dbdefa4f4b2612a3c37b2a4bd838ae2"
+        },
+        {
+          "file": "eng-looking-for.md",
+          "url": "https://raw.githubusercontent.com/google/eng-practices/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/looking-for.md",
+          "sha256": "0a6643fc4ce2bc73e4d7a4ac01df694085adf9bd70cb499c5e8645dfd8c1f839"
+        },
+        {
+          "file": "eng-navigate.md",
+          "url": "https://raw.githubusercontent.com/google/eng-practices/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/navigate.md",
+          "sha256": "6742ba45208ef35af6dd5d0a70529ef5f489cfbb96fa673eb5e29f30600007ac"
+        },
+        {
+          "file": "eng-speed.md",
+          "url": "https://raw.githubusercontent.com/google/eng-practices/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/speed.md",
+          "sha256": "06d02508ad748ed983d292d0494d5ed108f85c9482494cdc9ca73738e3767dca"
+        },
+        {
+          "file": "eng-comments.md",
+          "url": "https://raw.githubusercontent.com/google/eng-practices/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/comments.md",
+          "sha256": "35118ebf2eec64df1f3b26897dcd3b0a575959479d7b7198adf53585efa131eb"
+        },
+        {
+          "file": "eng-pushback.md",
+          "url": "https://raw.githubusercontent.com/google/eng-practices/3bb3ec25b3b0199f4940b1aa75f0ac5c5753301c/review/reviewer/pushback.md",
+          "sha256": "a6eeefeee0f786c57f74b69125605f08eb2d948daed7cce001b4fa56d0f82963"
+        }
+      ],
+      "sha256": "ff5a82f525a47d2cd2bc7393491c10a2c2d58b9dc9e07af95989f228ebfa4e83",
+      "bytes": 37335,
+      "pages": null
+    },
+    {
+      "id": "twelve-factor",
+      "file": "twelve-factor-app.md",
+      "format": "md",
+      "title": "The Twelve-Factor App",
+      "publisher": "Adam Wiggins (heroku/12factor)",
+      "licence": "MIT",
+      "licence_url": "https://github.com/heroku/12factor/blob/5d2c4da9b8886d5284000c273fac40cacc4f31a1/LICENSE",
+      "build": "markdown",
+      "notice": "Source: https://12factor.net (https://github.com/heroku/12factor). Changes: the pages were joined into one file, each page's highest heading put on level 2, heading anchors removed and relative links reduced to their text.\n\nCopyright (c) 2012 Adam Wiggins\n\nPermission is hereby granted, free of charge, to any person obtaining a copy of this software and associated documentation files (the \"Software\"), to deal in the Software without restriction, including without limitation the rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies of the Software, and to permit persons to whom the Software is furnished to do so, subject to the following conditions:\n\nThe above copyright notice and this permission notice shall be included in all copies or substantial portions of the Software.\n\nTHE SOFTWARE IS PROVIDED \"AS IS\", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.",
+      "sources": [
+        {
+          "file": "12f-intro.md",
+          "url": "https://raw.githubusercontent.com/heroku/12factor/5d2c4da9b8886d5284000c273fac40cacc4f31a1/content/en/intro.md",
+          "sha256": "21a1fc883d6fa0a6bfb577d63047294bb7cfe64921824d233c9dbdf2416713e3"
+        },
+        {
+          "file": "12f-codebase.md",
+          "url": "https://raw.githubusercontent.com/heroku/12factor/5d2c4da9b8886d5284000c273fac40cacc4f31a1/content/en/codebase.md",
+          "sha256": "aafead6b0d15bd56a80521bd783094d5bf2d7381cf4dec2c15716ea8f2798e9a"
+        },
+        {
+          "file": "12f-dependencies.md",
+          "url": "https://raw.githubusercontent.com/heroku/12factor/5d2c4da9b8886d5284000c273fac40cacc4f31a1/content/en/dependencies.md",
+          "sha256": "636df45c364d8abc3fa2418be2e913dda1c97eca62c199048827bac2d91a8c87"
+        },
+        {
+          "file": "12f-config.md",
+          "url": "https://raw.githubusercontent.com/heroku/12factor/5d2c4da9b8886d5284000c273fac40cacc4f31a1/content/en/config.md",
+          "sha256": "eb1dd6799ee8a82ca0074727432138234f40841952392406aa05c76fb35fcd27"
+        },
+        {
+          "file": "12f-backing-services.md",
+          "url": "https://raw.githubusercontent.com/heroku/12factor/5d2c4da9b8886d5284000c273fac40cacc4f31a1/content/en/backing-services.md",
+          "sha256": "092e74d60e59001d0f70e39024c6bbac67188907f677431c1081b80f20b37695"
+        },
+        {
+          "file": "12f-build-release-run.md",
+          "url": "https://raw.githubusercontent.com/heroku/12factor/5d2c4da9b8886d5284000c273fac40cacc4f31a1/content/en/build-release-run.md",
+          "sha256": "f5eababf567dfe7a3ea7740d32372aeffb22fb660c4e296c8c4701b179bb517b"
+        },
+        {
+          "file": "12f-processes.md",
+          "url": "https://raw.githubusercontent.com/heroku/12factor/5d2c4da9b8886d5284000c273fac40cacc4f31a1/content/en/processes.md",
+          "sha256": "77f8721bde123f9f63e86f6ebb953ce77705582cce76b8d2e64272788ad429b7"
+        },
+        {
+          "file": "12f-port-binding.md",
+          "url": "https://raw.githubusercontent.com/heroku/12factor/5d2c4da9b8886d5284000c273fac40cacc4f31a1/content/en/port-binding.md",
+          "sha256": "21aba4d1b47a5cf15dfdb90ec6ef8473193dbbd7d84a563d5998e70cf90ff7ed"
+        },
+        {
+          "file": "12f-concurrency.md",
+          "url": "https://raw.githubusercontent.com/heroku/12factor/5d2c4da9b8886d5284000c273fac40cacc4f31a1/content/en/concurrency.md",
+          "sha256": "d4a22e2db87f45c04f78bcec5fe3dd69075359e9a76d724039ce110b0acfc996"
+        },
+        {
+          "file": "12f-disposability.md",
+          "url": "https://raw.githubusercontent.com/heroku/12factor/5d2c4da9b8886d5284000c273fac40cacc4f31a1/content/en/disposability.md",
+          "sha256": "8ee1f8a0acb60b75f1d2c761ba14234fd578d66c5c64a59347d48680bc09ee53"
+        },
+        {
+          "file": "12f-dev-prod-parity.md",
+          "url": "https://raw.githubusercontent.com/heroku/12factor/5d2c4da9b8886d5284000c273fac40cacc4f31a1/content/en/dev-prod-parity.md",
+          "sha256": "0964d7249df65f78f7a50fa066f80f99ca1125c3e64a25d07582905292a20e6d"
+        },
+        {
+          "file": "12f-logs.md",
+          "url": "https://raw.githubusercontent.com/heroku/12factor/5d2c4da9b8886d5284000c273fac40cacc4f31a1/content/en/logs.md",
+          "sha256": "7dcb48b93385aca9fb8a8087ba592f3c588bb3937ffee7ac1514ecb377932146"
+        },
+        {
+          "file": "12f-admin-processes.md",
+          "url": "https://raw.githubusercontent.com/heroku/12factor/5d2c4da9b8886d5284000c273fac40cacc4f31a1/content/en/admin-processes.md",
+          "sha256": "fc496eaf191463a22fa4a04e4eca2bab35889f966688e024959ea320c310a7cd"
+        }
+      ],
+      "sha256": "033c3156157d27cf8b9bca31616b4e27c24140955173b2ffbf24c88ca60c54a3",
+      "bytes": 32943,
+      "pages": null
+    }
+  ]
+}

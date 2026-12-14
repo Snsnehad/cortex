@@ -23,13 +23,13 @@
 | PHASE-11 | Chat & conversations | COMPLETED | 4 / 4 (+1 stretch not started) |
 | PHASE-12 | Frontend | COMPLETED | 12 / 12 |
 | PHASE-13 | Analytics & monitoring | COMPLETED | 3 / 3 (+1 stretch, not started) |
-| PHASE-14 | Testing & performance | NOT_STARTED | 0 / 7 |
+| PHASE-14 | Testing & performance | IN_PROGRESS | 1 / 7 |
 | PHASE-15 | Security & prod readiness | NOT_STARTED | 0 / 5 |
 | PHASE-16 | Production deployment | NOT_STARTED | 0 / 5 |
 | PHASE-17 | Documentation & portfolio | NOT_STARTED | 0 / 4 |
 
 **Current task:** none (Phase 11 complete; TASK-10.07 BLOCKED on B-03 for its real-model run; TASK-11.03 streaming is an optional stretch).
-**Next task:** TASK-14.01 (evaluation corpus). Still open elsewhere: TASK-10.07 (real-model run, BLOCKED on B-03). PROJECT_PLAN.md puts a **scope checkpoint** at M11 (UI functional), reached with PHASE-12.
+**Next task:** TASK-14.02 (≥ 40 evaluation questions with gold labels). Still open elsewhere: TASK-10.07 (real-model run, BLOCKED on B-03). PROJECT_PLAN.md puts a **scope checkpoint** at M11 (UI functional), reached with PHASE-12.
 
 ## Known blockers
 
@@ -218,7 +218,7 @@ Column key: **Dep** = dependencies · **Files** = created/modified · **Tests** 
 
 | ID | Description | Status | Dep | Files | Tests | Result | Notes / remaining |
 |---|---|---|---|---|---|---|---|
-| TASK-14.01 | Evaluation corpus | NOT_STARTED | 07.05 | | | | |
+| TASK-14.01 | Evaluation corpus | COMPLETED | 07.05 | eval/manifest.json (10 documents: 6 PDFs, NIST SP 800-63-4 / 800-63B-4 / 800-61r3 and IRS Pub 15 (2026) / 463 / 334 (2025), public domain in the US; PEP 8 and PEP 257 converted to DOCX, public domain; Google's code review guide (CC BY 3.0, attribution and changes in the file) and The Twelve-Factor App (MIT, notice in the file) as joined Markdown; per document: licence, licence statement URL, publisher, SHA-256, bytes, pages; sources pinned by URL (IRS prior-year links, git commits) and SHA-256), backend/scripts/eval_corpus.py (`uv run python -m scripts.eval_corpus [--offline] [--record]`: https-only downloads ≤ 25 MB of what is missing; builds copy / rst-docx (section titles → Word headings, literal blocks line by line without directive options, roles and links → their words) / markdown (pages joined, each page's top heading on level 2, anchors and relative links removed); fixed zip timestamps; refuses a changed source, a different build or page count), .gitignore (eval/corpus/), eval/README.md, docs/testing/README.md link, ADR-058 | tests/unit/test_eval_corpus.py (15) | ruff · format · mypy · pytest 3173 passed, 1 skipped (symlinks) · plan's acceptance: 10 documents (≥ 8), **451 PDF pages** (≥ 200), PDF + DOCX + Markdown, licence recorded for each · every source https with a SHA-256, GitHub ones at a commit · CC BY and MIT documents carry their attribution/notice · section titles read back as headings by the app's DOCX and Markdown parsers · inline markup, literal blocks (also inside list items), footnotes, rubrics · DOCX passes upload detection, identical bytes on every build · record then verify rebuilds the same files; a changed source, a changed build and a wrong page count are refused · only missing files downloaded; http and oversized refused · **real corpus**: all 10 files through the app's upload detection and extraction (PDF pages 96/129/48/59/62/57; DOCX 43 and 11 sections; Markdown 49 and 26), and rebuilt from the fetched sources by a test (skipped where sources are absent, as in CI) · mutations: 21 of 22 killed, the survivor a redundant check (removed) | Downloads approved by the owner (9 MB, plus the Twelve-Factor licence file read for its notice and deleted). Generated DOCX tests headings and paragraphs, not tables or tracked changes. pypdf logs a fontTools notice for a heading font in two IRS PDFs; the text extracts, the same as in the API. |
 | TASK-14.02 | ≥40 eval questions with gold labels | NOT_STARTED | 14.01 | | | | |
 | TASK-14.03 | Retrieval eval (Recall@5, MRR, modes) | NOT_STARTED | 14.02, 09.03 | | | | |
 | TASK-14.04 | Answer eval (citations, faithfulness, refusals) | NOT_STARTED | 14.03, 11.02 | | | | Needs B-03 |

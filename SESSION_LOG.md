@@ -477,6 +477,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-13.04 CI on main: run 49231940748 SUCCESS (backend, frontend and images).
 
-**Exact next task:** **TASK-14.01** (evaluation corpus).
+- **TASK-14.01 COMPLETED**: evaluation corpus (ADR-058): 10 documents, 451 PDF pages, PDF/DOCX/Markdown, all public domain or permissive, pinned in eval/manifest.json and rebuilt byte for byte by `uv run python -m scripts.eval_corpus`; files not committed (eval/corpus/ ignored). Downloads (9 MB) approved by the owner. 15 new tests; all 10 files through the app's detection and extraction; backend 3173 passed, 1 skipped; mutations 21/22 (survivor redundant, removed). Containers started for the full run and stopped. **PHASE-14 started (1/7).**
+
+**Exact next task:** **TASK-14.02** (≥ 40 evaluation questions with gold labels).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

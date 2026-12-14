@@ -59,6 +59,8 @@ model_cache/
 # Evaluation outputs may contain document text; reports go in docs/testing/
 eval/runs/
 eval/outputs/
+# The evaluation corpus is rebuilt from eval/manifest.json (scripts.eval_corpus), never committed
+eval/corpus/
 
 # Logs & dumps
 *.log
