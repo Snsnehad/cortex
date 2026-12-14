@@ -32,3 +32,20 @@ Notes:
 * Two IRS PDFs make pypdf log "fontTools is required…" for one heading font; the text extracts all the same, and the API extracts it the same way (fontTools is not a dependency).
 
 Licences were checked on 2026-12-14 against each source's own statement (`licence_url` in the manifest).
+
+## Questions (TASK-14.02)
+
+[`questions.jsonl`](questions.jsonl): 50 questions, one JSON object per line: 16 factual, 9 keyword (an identifier, form number or exact term: `RS.MA-01`, `Form 8829`, `SIGTERM`), 9 paraphrase (little wording in common with the answer), 8 multi-hop (two facts in two places, sometimes two documents) and 8 unanswerable (near misses: an AAL4 that does not exist, the 2027 wage base in a 2026 publication, Tokyo per diem rates in a publication that mentions Tokyo only in an example). Every document is asked about.
+
+```json
+{"id": "q31", "type": "multi_hop", "question": "...", "answer": "...",
+ "gold": [{"fact": 1, "document": "nist-sp-800-63b-4", "pages": [41]},
+          {"fact": 2, "document": "nist-sp-800-63b-4", "pages": [44]}],
+ "evidence": [{"document": "nist-sp-800-63b-4", "page": 41, "text": "The limit of 100 attempts is an upper bound"}, ...]}
+```
+
+* **gold**: where the answer is. PDFs by **physical page counted from 1** (what Cortex stores on chunks and shows in citations, not the number printed on the page); Word and Markdown documents by section path below the document title. `pages` lists every page that states the fact (not tables of contents, indexes or mere cross-references). Entries with the same `fact` are alternatives (the mileage rate is in Publications 463 and 334); a multi-hop question has facts 1, 2, … and needs each.
+* **evidence**: short quotations at their location. They make the labels checkable: `uv run python -m scripts.eval_questions` (in `backend/`, after building the corpus) looks each up in the text Cortex extracts and fails on any it cannot find. A test does the same where the corpus is built.
+* **answer**: a reference answer for TASK-14.04; `null` for unanswerable questions, whose `note` says why the corpus cannot answer them.
+
+**Review.** Written from the extracted text and checked three ways: every quotation found at its label by the script; every quotation searched for across the whole document, and the gold pages widened where the same statement appears elsewhere; and an independent read of each question against the text (a separate agent with only the questions and the text). That read found 13 problems, all fixed: an incomplete answer (the biometric limit of 5 attempts before delays), missing SHALL/SHOULD distinctions, equally good pages missing from gold (Publication 334 repeating the mileage rate, the 50% meals rule and the 2026 wage base), four "multi-hop" questions answered by one passage (relabelled factual and replaced by four that need two places), a paraphrase too close to the source wording, and an inaccurate note. Not reviewed by a person yet.

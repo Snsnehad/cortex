@@ -2,7 +2,7 @@
 
 Test strategy and harness (TASK-02.08). Later sections: ingestion benchmark (TASK-07.07), retrieval evaluation (TASK-14.03/14.04), performance results (TASK-14.05).
 
-Evaluation corpus (TASK-14.01): [eval/README.md](../../eval/README.md): 10 documents, licences, how to build it.
+Evaluation corpus and questions (TASK-14.01, 14.02): [eval/README.md](../../eval/README.md): 10 documents and their licences, 50 labelled questions, how to build and check them.
 
 Ingestion speed and memory: [ingestion-benchmark.md](ingestion-benchmark.md) (TASK-07.07).
 

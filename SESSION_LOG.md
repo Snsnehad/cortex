@@ -481,6 +481,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-14.01 CI on main: run 49250649525 SUCCESS (backend, frontend and image).
 
-**Exact next task:** **TASK-14.02** (≥ 40 evaluation questions with gold labels).
+- **TASK-14.02 COMPLETED**: 50 evaluation questions (ADR-059) in eval/questions.jsonl, all five kinds, gold pages/sections with quoted evidence checked against Cortex's extracted text (`uv run python -m scripts.eval_questions`); `fact` numbers for alternative places and multi-hop parts. An independent agent review found 13 problems, all verified and fixed. Not yet reviewed by a person. 36 new tests; backend 3209 passed, 1 skipped; mutations 25/26 (2 equivalent; 1 gap now tested). Containers stopped.
+
+**Exact next task:** **TASK-14.03** (retrieval evaluation runner).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
