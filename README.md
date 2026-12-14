@@ -58,6 +58,8 @@ npm run api:types      # regenerate src/api/schema.d.ts from src/api/openapi.jso
 
 `npm run dev` forwards `/api` to the API on http://127.0.0.1:8000 (set `CORTEX_API_PROXY_TARGET` to change it): the app and the API must share an origin for the refresh cookie. After changing the API, run `uv run python -m scripts.export_openapi` in `backend/` and `npm run api:types` in `frontend/`, and commit both files; CI checks they match the code.
 
+Sample data for the analytics pages: `uv run python -m scripts.seed_demo` in `backend/` (see [docs/development](docs/development/README.md#demo-data-task-1304-adr-057)).
+
 Local infrastructure ports (localhost only, chosen to avoid clashing with other projects): PostgreSQL **15432**, Redis **16379**, Qdrant **16333** (HTTP) / **16334** (gRPC). Details: [docs/development](docs/development/README.md#local-infrastructure-task-0104).
 
 ## Environment variables

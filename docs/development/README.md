@@ -782,3 +782,19 @@ Settings `ingestion.max_pages` (2000), `ingestion.max_characters` (5,000,000), `
 - `budget.tick()`: call between units of work that may produce no text (e.g. a PDF page that fails) → `EXTRACTION_TIMEOUT`.
 
 All three are permanent failures. A new parser must take `budget: ExtractionBudget | None = None` in its constructor and call these; tests use a fake clock (`ExtractionBudget(limits, clock=...)`).
+
+## Demo data (TASK-13.04, ADR-057)
+
+`scripts/seed_demo.py` creates the organization **"Cortex demo (sample data)"** with 90 days of history for the analytics and dashboard pages: 3 knowledge bases, 36 documents (about one in ten failed with a real error code) and their processing runs, conversations with answered, not-found, withheld and failed questions (growing over the period, quiet at weekends), and the usage events those would have produced. Run from `backend/` with the containers up and migrations applied:
+
+```powershell
+$env:DEMO_ACCOUNT_PASSWORD = '<a password meeting the rules>'; uv run python -m scripts.seed_demo
+uv run python -m scripts.seed_demo --email you@example.com   # add the demo to an existing account
+uv run python -m scripts.seed_demo --refresh                 # recreate it with today's dates
+```
+
+- **Idempotent:** the organization has a fixed id; a second run changes nothing. `--refresh` deletes that organization only (everything in it goes with it) and recreates it; the same day gives the same data.
+- **The account:** `demo@example.com` by default (`--email`). An existing account is reused and its password left alone; a new one takes `DEMO_ACCOUNT_PASSWORD` (outside the `CORTEX_` prefix, which the settings reserve), checked against the password rules and never printed.
+- **Rows only:** the documents have no stored file and no search vectors; opening one or asking a new question in the demo finds nothing. Their embedding profile `demo-sample-data` keeps the index consistency check from re-processing them.
+- **Costs** come from the configured price table (`CORTEX_PRICING__MODELS`); without prices every cost is 0 (the script warns once per model) and the analytics page shows tokens.
+- Refused in production. Measured on the local dev database: 4 s for 380 questions and 990 usage events.
