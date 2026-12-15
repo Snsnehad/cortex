@@ -485,6 +485,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-14.02 CI on main: run 49265914401 SUCCESS (backend, frontend and image).
 
-**Exact next task:** **TASK-14.03** (retrieval evaluation runner).
+- **TASK-14.03 COMPLETED**: retrieval evaluation (`uv run python -m scripts.eval_retrieval`, report docs/testing/retrieval-evaluation.md). Throwaway database and collections, real ingestion and pipeline. Hybrid R@5 0.869, R@10 0.952, MRR 0.735 at 91 ms p50; reranking the best 30 reaches R@10 1.000 at 3.7 s. Reranker scores separate unanswerable questions; dense cosine barely does. 14 new tests; backend 3223 passed, 1 skipped; mutations 15/15. A wrong p99 column in my first draft of the report was caught against the JSON and corrected. Containers stopped.
+
+**Exact next task:** **TASK-14.04** (answer evaluation; faithfulness needs an LLM endpoint, B-03).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
