@@ -9,10 +9,13 @@ run, the report built), not retrieval quality.
 from pathlib import Path
 from typing import Any
 
+import psycopg
 import pytest
+from sqlalchemy import text
 from sqlalchemy.ext.asyncio import AsyncSession, async_sessionmaker
 
 from app.config import Settings
+from app.database.session import create_engine
 from app.rag.evaluation.questions import EvalQuestion
 from app.rag.index.services import IndexingServices
 from app.rag.retrieval.pipeline import RetrievalConfig
@@ -26,6 +29,7 @@ from scripts.eval_retrieval import (
     index_corpus,
     report,
     retriever,
+    run_isolated,
     tables,
 )
 
@@ -154,3 +158,36 @@ def test_modes_ask_for_ten_results_and_rerank_only_where_named(test_settings: Se
     assert configs["hybrid+rerank"].rerank_top_n == 10
     assert configs["hybrid+rerank30"].rerank_top_n == 30
     assert (configs["dense"].mode, configs["sparse"].mode) == ("dense", "sparse")
+
+
+def test_the_work_runs_in_a_new_database_and_folder_removed_afterwards(
+    test_settings: Settings,
+) -> None:
+    async def work(database: str, folder: Path) -> tuple[str, Path, bool]:
+        engine = create_engine(
+            test_settings.model_copy(
+                update={"database": test_settings.database.model_copy(update={"name": database})}
+            ),
+            application_name="cortex-test",
+        )
+        async with engine.connect() as conn:
+            migrated = (await conn.execute(text("SELECT to_regclass('documents')"))).scalar()
+        await engine.dispose()
+        return database, folder, folder.is_dir() and migrated is not None  # noqa: ASYNC240
+
+    database, folder, ready = run_isolated(test_settings, work)
+
+    assert database.startswith("cortex_eval_")
+    assert ready  # migrated, and the folder existed during the work
+    assert not folder.exists()
+    db = test_settings.database
+    admin = psycopg.conninfo.make_conninfo(
+        host=db.host,
+        port=db.port,
+        user=db.user,
+        password=db.password.get_secret_value(),
+        dbname="postgres",
+    )
+    with psycopg.connect(admin) as conn:
+        found = conn.execute("SELECT 1 FROM pg_database WHERE datname = %s", (database,))
+        assert found.fetchone() is None

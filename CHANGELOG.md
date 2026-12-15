@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- 2026-12-15 — Answer evaluation runner: `uv run python -m scripts.eval_answers` measures citation precision, refusals of unanswerable questions and faithfulness (an LLM judge, ADR-060). Not run yet: it needs a configured language model [TASK-14.04].
 - 2026-12-15 — Retrieval evaluation: `uv run python -m scripts.eval_retrieval` indexes the evaluation corpus in a throwaway database and reports Recall@5/@10, MRR and latency per mode. First results: hybrid 0.869 / 0.952 / MRR 0.735 at 91 ms; reranking the 30 best candidates finds every answer in the top 10 at 3.7 s [TASK-14.03].
 - 2026-12-14 — Evaluation questions: 50 questions about the corpus (factual, keyword, paraphrase, multi-hop, unanswerable) with gold pages or sections and quoted evidence that `uv run python -m scripts.eval_questions` checks against the extracted text [TASK-14.02].
 - 2026-12-14 — Evaluation corpus: 10 freely licensed documents (451 PDF pages, plus Word and Markdown) pinned in `eval/manifest.json` with their licences; `uv run python -m scripts.eval_corpus` downloads and rebuilds them byte for byte [TASK-14.01].

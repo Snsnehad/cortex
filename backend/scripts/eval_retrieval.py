@@ -27,8 +27,8 @@ import sys
 import tempfile
 import time
 import uuid
-from collections.abc import Awaitable, Callable, Sequence
-from contextlib import contextmanager
+from collections.abc import AsyncIterator, Awaitable, Callable, Coroutine, Sequence
+from contextlib import asynccontextmanager, contextmanager
 from dataclasses import asdict, dataclass, field, replace
 from datetime import UTC, datetime
 from pathlib import Path
@@ -231,6 +231,52 @@ async def index_corpus(
     return Indexed(scope, documents, time.perf_counter() - started)
 
 
+@dataclass(frozen=True, slots=True)
+class Evaluation:
+    """The indexed corpus and what is needed to search it."""
+
+    settings: Settings
+    factory: Factory
+    indexing: IndexingServices
+    reranker: Reranker
+    indexed: Indexed
+
+
+@asynccontextmanager
+async def indexed_corpus(
+    base: Settings, database: str, folder: Path, files: Sequence[CorpusFile], name: str
+) -> AsyncIterator[Evaluation]:
+    """Index ``files`` in ``database`` (migrated) with uploads under ``folder``; afterwards
+    close the models and drop the Qdrant collections."""
+    settings = eval_settings(base, database, folder)
+    engine = create_engine(settings, application_name=name)
+    indexing = IndexingServices.create(settings)
+    reranker = create_reranker(settings)
+    try:
+        factory = create_session_factory(engine)
+        indexed = await index_corpus(factory, settings, indexing, LocalStorage(folder), files)
+        print(f"Indexed {len(files)} documents in {indexed.seconds:.0f} s", file=sys.stderr)
+        yield Evaluation(settings, factory, indexing, reranker, indexed)
+    finally:
+        await reranker.aclose()
+        await indexing.aclose()
+        await engine.dispose()
+        await drop_collections(settings)
+
+
+def run_isolated[T](base: Settings, work: Callable[[str, Path], Coroutine[Any, Any, T]]) -> T:
+    """``work(database, folder)`` with a new migrated database and a temporary folder, both
+    removed afterwards. The database is made before the event loop: Alembic runs its own."""
+    kwargs: dict[str, Any] = {}
+    if sys.platform == "win32":  # psycopg's async mode needs the selector loop on Windows
+        kwargs["loop_factory"] = asyncio.SelectorEventLoop
+    with (
+        tempfile.TemporaryDirectory(prefix="cortex-eval-") as folder,
+        scratch_database(base) as database,
+    ):
+        return asyncio.run(work(database, Path(folder)), **kwargs)
+
+
 # --- asking the questions -----------------------------------------------------------------------
 
 
@@ -371,16 +417,9 @@ async def run(modes: Sequence[Mode], base: Settings, database: str, folder: Path
     (already migrated) with files under ``folder``."""
     questions = load_questions(QUESTIONS)
     files = load_files()
-    settings = eval_settings(base, database, folder)
-    engine = create_engine(settings, application_name="cortex-eval-retrieval")
-    indexing = IndexingServices.create(settings)
-    reranker = create_reranker(settings)
-    try:
-        factory = create_session_factory(engine)
-        storage = LocalStorage(folder)
-        indexed = await index_corpus(factory, settings, indexing, storage, files)
-        print(f"Indexed {len(files)} documents in {indexed.seconds:.0f} s", file=sys.stderr)
-        retrieve = retriever(factory, indexing, reranker, indexed)
+    async with indexed_corpus(base, database, folder, files, "cortex-eval-retrieval") as ev:
+        settings, indexed = ev.settings, ev.indexed
+        retrieve = retriever(ev.factory, ev.indexing, ev.reranker, indexed)
         base_config = RetrievalConfig.from_settings(settings.rag)
         reports = []
         for mode in modes:
@@ -388,11 +427,6 @@ async def run(modes: Sequence[Mode], base: Settings, database: str, folder: Path
             result = await evaluate_mode(retrieve, mode, config_for(base_config, mode), questions)
             reports.append(report(result))
             print(f"  {mode.name}: {time.perf_counter() - started:.0f} s", file=sys.stderr)
-    finally:
-        await reranker.aclose()
-        await indexing.aclose()
-        await engine.dispose()
-        await drop_collections(settings)
     return {
         "date": datetime.now(UTC).isoformat(timespec="seconds"),
         "questions": len(questions),
@@ -419,16 +453,8 @@ def main(argv: Sequence[str] | None = None) -> int:
     parser.add_argument("--modes", nargs="+", choices=names, default=names)
     args = parser.parse_args(argv)
     modes = [m for m in MODES if m.name in args.modes]
-    kwargs: dict[str, Any] = {}
-    if sys.platform == "win32":  # psycopg's async mode needs the selector loop on Windows
-        kwargs["loop_factory"] = asyncio.SelectorEventLoop
     base = Settings()
-    # Created and migrated before the evaluation's event loop: Alembic runs its own.
-    with (
-        tempfile.TemporaryDirectory(prefix="cortex-eval-") as folder,
-        scratch_database(base) as database,
-    ):
-        results = asyncio.run(run(modes, base, database, Path(folder)), **kwargs)
+    results = run_isolated(base, lambda database, folder: run(modes, base, database, folder))
     RUNS.mkdir(parents=True, exist_ok=True)
     out = RUNS / f"retrieval-{datetime.now(UTC):%Y%m%dT%H%M%SZ}.json"
     out.write_text(json.dumps(results, indent=2) + "\n", encoding="utf-8")

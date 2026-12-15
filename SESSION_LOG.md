@@ -489,6 +489,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-14.03 CI on main: run 49514427714 SUCCESS (backend, frontend and image).
 
-**Exact next task:** **TASK-14.04** (answer evaluation; faithfulness needs an LLM endpoint, B-03).
+- **TASK-14.04 code done, run BLOCKED on B-03**: answer evaluation (`uv run python -m scripts.eval_answers`, ADR-060, docs/testing/answer-evaluation.md): citation precision, grounded answers, fact coverage, refusal rates, faithfulness by an LLM judge (`faithfulness-v1`, strict JSON, temperature 0). Correction to my earlier note: answers need the model too, so none of 14.04 can run without a key, not only faithfulness. Estimated full run: up to 100 calls, under $0.20 at the gpt-4o-mini example price (current prices not checked). Retrieval runner setup moved into shared `indexed_corpus` / `run_isolated` (tested). 24 new tests; backend 3246 passed, 1 skipped; mutations 19/19. Containers stopped.
+
+**Exact next task:** **TASK-14.05** (API load and latency test), or the TASK-14.04 real run once a model is configured (B-03).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
