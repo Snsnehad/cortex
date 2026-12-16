@@ -28,5 +28,8 @@ async def test_only_the_runs_own_counters_are_deleted(test_settings: Settings) -
         assert await client.exists(f"{other}:ask_user_minute:a", run) == 2
         assert await clear_rate_limits(test_settings, run) == 0
     finally:
-        await client.delete(f"{other}:ask_user_minute:a", run)
+        # Everything this test wrote, also if clear_rate_limits failed to delete its part.
+        await client.delete(
+            f"{run}:ask_user_minute:a", f"{run}:login_ip:b", f"{other}:ask_user_minute:a", run
+        )
         await client.aclose()
