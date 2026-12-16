@@ -501,6 +501,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-14.06 CI on main: run 49750893726 SUCCESS (backend, frontend and image).
 
-**Exact next task:** **TASK-14.07** (coverage gate in CI); P-7 waits for your decision.
+- P-7 answered: leave the keyword-statistics query as it is for now; revisit when a knowledge base passes ~10,000 chunks.
+
+**Exact next task:** **TASK-14.07** (coverage gate in CI).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
