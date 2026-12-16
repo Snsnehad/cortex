@@ -6,6 +6,8 @@ Retrieval quality and speed per mode (TASK-14.03): [retrieval-evaluation.md](ret
 
 Answer quality: citations, refusals, faithfulness (TASK-14.04): [answer-evaluation.md](answer-evaluation.md).
 
+API latency and throughput under load (TASK-14.05): [performance.md](performance.md).
+
 Evaluation corpus and questions (TASK-14.01, 14.02): [eval/README.md](../../eval/README.md): 10 documents and their licences, 50 labelled questions, how to build and check them.
 
 Ingestion speed and memory: [ingestion-benchmark.md](ingestion-benchmark.md) (TASK-07.07).

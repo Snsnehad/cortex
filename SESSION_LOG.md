@@ -493,6 +493,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-14.04 CI on main: run 49525705089 SUCCESS (backend, frontend and image).
 
-**Exact next task:** **TASK-14.05** (API load and latency test), or the TASK-14.04 real run once a model is configured (B-03).
+- **TASK-14.05 COMPLETED**: API load test (`uv run python -m scripts.load_test`, ADR-061 httpx instead of Locust, report docs/testing/performance.md). Throwaway API process with the fake model and raised rate limits. 11,392 requests, 0 errors; one worker saturates at ~4 users (search ~22 req/s, ask ~14 req/s, p50 348 / 545 ms at 8 users). Real-model run not done (B-03). Found and fixed: users not taking turns on instant replies; leftover rate-limit keys (now deleted at the end). A wrong request total and an unsupported memory figure in my first draft were corrected. Removed a stray answers-run file in eval/runs written by a 14.04 mutation (fake provider, no key, no cost). 13 new tests; backend 3259 passed, 1 skipped; mutations 14/14.
+
+**Exact next task:** **TASK-14.06** (database query analysis).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

@@ -171,7 +171,9 @@ class Indexed:
     scope: SearchScope
     documents: dict[uuid.UUID, str]  # Cortex document id → corpus document id
     seconds: float
-    chunks: int = 0
+    organization_id: uuid.UUID
+    knowledge_base_id: uuid.UUID
+    owner_id: uuid.UUID  # the owner has no usable password
 
 
 async def index_corpus(
@@ -228,7 +230,14 @@ async def index_corpus(
         documents[added.document.id] = item.id
     async with factory() as session:
         scope = await resolve_search_scope(session, ctx, indexing.registry)
-    return Indexed(scope, documents, time.perf_counter() - started)
+    return Indexed(
+        scope,
+        documents,
+        time.perf_counter() - started,
+        organization.id,
+        kb.knowledge_base.id,
+        owner.id,
+    )
 
 
 @dataclass(frozen=True, slots=True)

@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- 2026-12-16 — API load test: `uv run python -m scripts.load_test` measures latency and throughput of login, list, search and ask (fake model) at 1, 4 and 8 users against a throwaway API. One worker on the laptop: search ~22 and ask ~14 requests/s, no errors in 11,392 requests [TASK-14.05].
 - 2026-12-15 — Answer evaluation runner: `uv run python -m scripts.eval_answers` measures citation precision, refusals of unanswerable questions and faithfulness (an LLM judge, ADR-060). Not run yet: it needs a configured language model [TASK-14.04].
 - 2026-12-15 — Retrieval evaluation: `uv run python -m scripts.eval_retrieval` indexes the evaluation corpus in a throwaway database and reports Recall@5/@10, MRR and latency per mode. First results: hybrid 0.869 / 0.952 / MRR 0.735 at 91 ms; reranking the 30 best candidates finds every answer in the top 10 at 3.7 s [TASK-14.03].
 - 2026-12-14 — Evaluation questions: 50 questions about the corpus (factual, keyword, paraphrase, multi-hop, unanswerable) with gold pages or sections and quoted evidence that `uv run python -m scripts.eval_questions` checks against the extracted text [TASK-14.02].
