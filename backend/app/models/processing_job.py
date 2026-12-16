@@ -67,6 +67,9 @@ class ProcessingJob(UUIDPrimaryKeyMixin, TimestampMixin, Base):
         CheckConstraint("attempts >= 0 AND attempts <= max_attempts", name="attempts_valid"),
         # The reconciler scans for stale jobs: WHERE status = ? AND lease_expires_at < now()
         Index(None, "status", "lease_expires_at"),
+        # The documents report (TASK-13.01) reads one organization's jobs finished in a date
+        # range; without this it scanned every organization's jobs (TASK-14.06).
+        Index(None, "organization_id", "finished_at"),
     )
 
     organization_id: Mapped[uuid.UUID]

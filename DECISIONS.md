@@ -11,6 +11,7 @@ Format: short ADRs (context → decision → consequences). All ADRs below were 
 | P-3 | May MEMBERs upload documents, or ADMIN+ only? | MEMBERs may upload; only uploader or ADMIN may delete (ADR-010). |
 | P-4 | Will this live on GitHub? | **Answered 2026-11-26: yes, on your personal GitHub account** (not the work account). Commits use a repo-local personal identity. |
 | P-5 | Can you raise Docker Desktop memory to 6–8 GB? | Yes, before Phase 5. |
+| P-7 | Keyword statistics are counted at every search over all chunks of the searched knowledge bases: 7 ms for the evaluation corpus, 73 ms at 10×, 213 ms at 30× (TASK-14.06, docs/testing/database-analysis.md). Store per-knowledge-base term counts, kept by ingestion and deletion? | **Not yet**: keep the query and revisit when a knowledge base passes ~10,000 chunks; the stored counts need a table, a migration and changes to ingestion and deletion. |
 | P-6 | BM25 keyword weights use Qdrant's collection-wide IDF, so organizations influence each other's keyword ranking and scores (ADR-028 known flaw). How to fix? | **Answered 2026-11-29: compute IDF per organization (option A)** → ADR-033, TASK-08.06. |
 
 ---

@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- 2026-12-16 — Database query analysis: `uv run python -m scripts.db_analysis` records the SQL of the API's common requests and explains each one on a throwaway database with 40 organizations of history (report docs/testing/database-analysis.md) [TASK-14.06].
 - 2026-12-16 — API load test: `uv run python -m scripts.load_test` measures latency and throughput of login, list, search and ask (fake model) at 1, 4 and 8 users against a throwaway API. One worker on the laptop: search ~22 and ask ~14 requests/s, no errors in 11,392 requests [TASK-14.05].
 - 2026-12-15 — Answer evaluation runner: `uv run python -m scripts.eval_answers` measures citation precision, refusals of unanswerable questions and faithfulness (an LLM judge, ADR-060). Not run yet: it needs a configured language model [TASK-14.04].
 - 2026-12-15 — Retrieval evaluation: `uv run python -m scripts.eval_retrieval` indexes the evaluation corpus in a throwaway database and reports Recall@5/@10, MRR and latency per mode. First results: hybrid 0.869 / 0.952 / MRR 0.735 at 91 ms; reranking the 30 best candidates finds every answer in the top 10 at 3.7 s [TASK-14.03].
@@ -40,6 +41,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 - 2026-12-01 — Search observability: every search returns and logs a trace (time per stage, how many results each stage kept, total), and `GET /metrics` exposes Prometheus histograms per retrieval stage, searches by outcome and hits dropped at hydration; labels never identify an organization, user or question. Staging/production require a metrics token [TASK-09.04].
 
 ### Changed
+- 2026-12-16 — New index `ix_processing_jobs_organization_id_finished_at` (migration c4e8a1f2b6d3): the documents report no longer scans every organization's processing jobs [TASK-14.06].
 - 2026-12-01 — Search response: `trace` (stages_ms, counts, total_ms) replaces `timings_ms`, `candidates` and `dropped` [TASK-09.04].
 - 2026-12-01 — The search endpoint now runs the full retrieval pipeline and returns one ranked list: `mode` is `hybrid` (default, semantic and keyword results fused), `dense` or `sparse`; every knob (candidates per retriever, fused_k, final_k, min_score, weights, reranking) defaults to the server's settings and can be overridden per request; each hit says how it got there (rank in each list, fused and reranker scores). Replaces the separate `dense` / `sparse` lists, `mode=both` and `top_k`; unknown request fields are now refused. Reranking can be requested only where the server enables it [TASK-09.03].
 

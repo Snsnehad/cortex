@@ -165,7 +165,7 @@ Indexes: `UNIQUE (document_id, embedding_profile, chunk_index)`, `ix (organizati
 | metrics | jsonb NULL | per-stage durations, pages, chunks, tokens |
 | created_at / updated_at | timestamptz | |
 
-Indexes: `UNIQUE (document_id) WHERE status IN ('QUEUED','RUNNING','RETRYING')` (**at most one active job per document**), `ix (status, lease_expires_at)` for the reconciler, `ix (document_id, created_at DESC)`.
+Indexes: `UNIQUE (document_id) WHERE status IN ('QUEUED','RUNNING','RETRYING')` (**at most one active job per document**), `ix (status, lease_expires_at)` for the reconciler, `ix (document_id, created_at DESC)`, `ix (organization_id, finished_at)` for the documents report (TASK-14.06).
 
 ### conversations
 | Column | Type | Notes |
@@ -258,10 +258,11 @@ Indexes: `ix (organization_id, created_at)`, `ix (organization_id, event_type, c
 | Query | Index used |
 |---|---|
 | Membership check on every request | `uq_organization_memberships (organization_id, user_id)` |
-| List KB documents (paginated) | `ix_documents (knowledge_base_id, created_at DESC)` |
+| List KB documents (paginated) | `ix_documents (knowledge_base_id, created_at DESC)` (with a few documents PostgreSQL prefers another index and a sort) |
 | Hydrate retrieved chunks | `pk_document_chunks` + org filter |
 | Reconciler stale jobs | `ix_processing_jobs (status, lease_expires_at)` |
 | Conversation list | `ix_conversations (organization_id, user_id, updated_at DESC)` |
 | Usage by day | `ix_usage_events (organization_id, created_at)` |
 | Analytics: answers in a range (TASK-13.01) | `ix_conversations (organization_id, …)` then `ix_messages (conversation_id, created_at)` |
-| Analytics: processing runs in a range (TASK-13.01) | none yet (filtered on `organization_id`, `finished_at`); measure in TASK-14.06 |
+| Analytics: processing runs in a range (TASK-13.01) | `ix_processing_jobs (organization_id, finished_at)` (added in TASK-14.06: it scanned every organization's jobs) |
+| Keyword statistics per search (TASK-08.06) | `ix_document_chunks (organization_id, knowledge_base_id)`, then every chunk of the searched knowledge bases: linear in their size (TASK-14.06, decision P-7) |
