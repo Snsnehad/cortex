@@ -499,6 +499,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - **TASK-14.06 COMPLETED**: database query analysis (`uv run python -m scripts.db_analysis`, docs/testing/database-analysis.md). The API in process on a throwaway database with 40 organizations of history; every statement explained with its real parameters, every read re-planned with sequential scans off. One missing index added (processing jobs by organization and finish time: 0.55 → 0.14 ms); nothing else flagged. Keyword statistics grow linearly with knowledge-base size (213 ms at 30× the corpus): open decision P-7, not changed. Four errors in my first report draft caught against the JSON and corrected. 12 new tests; backend 3271 passed, 1 skipped; mutations 14/14.
 
+- TASK-14.06 CI on main: run 49750893726 SUCCESS (backend, frontend and image).
+
 **Exact next task:** **TASK-14.07** (coverage gate in CI); P-7 waits for your decision.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
