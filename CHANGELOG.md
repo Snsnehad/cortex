@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- 2026-12-18 — Backend coverage gate: CI runs the suite under coverage and fails below 80 % of `app/` or 85 % of `app/services` or `app/rag` (now 98.6 / 97.6 / 99.2 %); `scripts\dev.cmd coverage` runs the same check locally [TASK-14.07].
 - 2026-12-16 — Database query analysis: `uv run python -m scripts.db_analysis` records the SQL of the API's common requests and explains each one on a throwaway database with 40 organizations of history (report docs/testing/database-analysis.md) [TASK-14.06].
 - 2026-12-16 — API load test: `uv run python -m scripts.load_test` measures latency and throughput of login, list, search and ask (fake model) at 1, 4 and 8 users against a throwaway API. One worker on the laptop: search ~22 and ask ~14 requests/s, no errors in 11,392 requests [TASK-14.05].
 - 2026-12-15 — Answer evaluation runner: `uv run python -m scripts.eval_answers` measures citation precision, refusals of unanswerable questions and faithfulness (an LLM judge, ADR-060). Not run yet: it needs a configured language model [TASK-14.04].

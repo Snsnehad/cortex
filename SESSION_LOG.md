@@ -503,6 +503,9 @@ Newest session first. Each entry is the handoff for the next session.
 
 - P-7 answered: leave the keyword-statistics query as it is for now; revisit when a knowledge base passes ~10,000 chunks.
 
-**Exact next task:** **TASK-14.07** (coverage gate in CI).
+- Dropped two leftover scratch databases (`cortex_modeltest_*`, from interrupted test runs) on your go-ahead.
+- **TASK-14.07 COMPLETED** (2026-12-18): backend coverage gate in CI (`scripts/coverage_gate.py`; coverage 7.18.0 added as a dev dependency after your approval). Measured: app 98.6 %, services 97.6 %, rag 99.2 % against minimums 80 / 85 / 85. The first measurement said services 82.4 %: coverage was not following SQLAlchemy's greenlets and missed every line after a database call; fixed with `concurrency = ["thread", "greenlet"]`. 9 new tests; mutations 10/10. That the gate fails CI is shown by its exit code locally, not by a failing CI run.
+
+**Exact next task:** **TASK-15.01** (OWASP API Top-10 review). PHASE-14 is complete except TASK-14.04's real run (BLOCKED on B-03).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

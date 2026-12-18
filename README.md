@@ -76,6 +76,7 @@ uv run alembic revision --autogenerate -m "msg"    # create, then review by hand
 ```powershell
 cd backend
 uv run pytest                    # unit + integration (needs compose services)
+uv run coverage run -m pytest    # the same under coverage; CI then applies scripts/coverage_gate.py
 uv run pytest -m eval            # retrieval evaluation (slow)
 cd ../frontend
 npm run test:coverage            # all frontend tests + coverage thresholds

@@ -4,6 +4,8 @@
 #          tests against real PostgreSQL / Redis / Qdrant service containers. They use the
 #          same image versions and host ports as infra/compose/docker-compose.yml, so the app's
 #          default settings work unchanged.
+#          The suite runs under coverage; the job fails below 80 % of app/ or 85 % of
+#          app/services or app/rag (TASK-14.07).
 # frontend: ESLint + Prettier check, Vitest, and the production build (tsc -b + vite).
 # image:   builds the production Docker images, then smoke-tests them: the backend with the
 #          same hardening flags as compose (read-only FS, no capabilities, non-root); the
@@ -110,8 +112,15 @@ jobs:
           done
           echo "Qdrant did not become ready"; exit 1
 
-      - name: Pytest (unit + integration)
-        run: uv run pytest -ra
+      # Coverage gate (TASK-14.07): line coverage of app/ must stay at 80 % overall and 85 %
+      # for app/services and for app/rag; scripts/coverage_gate.py fails the job otherwise.
+      - name: Pytest (unit + integration) with coverage
+        run: uv run coverage run -m pytest -ra
+
+      - name: Coverage gate
+        run: |
+          uv run coverage json -q
+          uv run python -m scripts.coverage_gate coverage.json
 
   frontend:
     name: Frontend (lint, tests, build)

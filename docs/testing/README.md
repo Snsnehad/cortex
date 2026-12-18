@@ -27,7 +27,31 @@ From the repository root (or the equivalent `uv run pytest …` in `backend/`):
 | `scripts\dev.cmd test` | everything | yes (PostgreSQL, Redis, Qdrant up) |
 | `scripts\dev.cmd test -m "not integration"` | unit tests only (~8 s) | **no**: verified with PostgreSQL stopped |
 | `scripts\dev.cmd test tests/integration/test_pagination.py -k cursor` | a subset | yes |
-| `scripts\dev.cmd check` | lint + types + all tests: what CI runs | yes |
+| `scripts\dev.cmd check` | lint + types + all tests: what CI runs, except the coverage gate | yes |
+| `scripts\dev.cmd coverage` | all tests under coverage, then the [coverage gate](#coverage-gate) CI applies (about twice as slow) | yes |
+
+## Coverage gate
+
+CI runs the whole backend suite under [coverage.py](https://coverage.readthedocs.io/) and fails when line coverage of the application code drops below its minimum (TASK-14.07):
+
+| Group | Minimum | Measured 2026-12-18 |
+|---|---|---|
+| `app/` (everything) | 80 % | 98.6 % of 7,933 lines |
+| `app/services/` | 85 % | 97.6 % of 1,139 lines |
+| `app/rag/` | 85 % | 99.2 % of 2,882 lines |
+
+The check is `scripts/coverage_gate.py`, run on coverage's JSON report: it prints the table and exits 1 when a group is below its minimum, or 2 when a group matches no files (a renamed folder must not make the gate pass by measuring nothing). Locally: `scripts\dev.cmd coverage`, or in `backend/`:
+
+```powershell
+uv run coverage run -m pytest
+uv run coverage json
+uv run python -m scripts.coverage_gate coverage.json
+uv run coverage report   # per file; `coverage html` for a browsable report in htmlcov/
+```
+
+**Keep `concurrency = ["thread", "greenlet"]`** in `[tool.coverage.run]`. SQLAlchemy's async layer runs database calls in greenlets; without it coverage misses every line after an `await` on the database. That was measured: the services read 82.4 % instead of 97.6 %, and `organizations.py` 61.0 % instead of 90.6 % on the same tests.
+
+Only the test process is measured: code run in a subprocess (the load test's API server) or in the worker containers is not counted.
 
 ## Layout
 

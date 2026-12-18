@@ -19,7 +19,9 @@
         test [pytest args]    Run the backend test suite, e.g.: test -m "not integration"
         lint                  ruff check + ruff format --check + mypy (what CI runs).
         format                Apply ruff formatting and safe lint fixes.
-        check                 lint, then test: everything CI checks.
+        check                 lint, then test: what CI checks, except the coverage gate.
+        coverage              The whole suite under coverage, then the gate CI applies:
+                              80 % of app/, 85 % of app/services and of app/rag (slower).
         migrate [revision]    Apply migrations: latest by default; "-1" = one step back,
                               "base" = remove all, or a revision id.
         revision "message"    Autogenerate a migration from model changes (review it!).
@@ -35,7 +37,7 @@
 $ErrorActionPreference = "Stop"
 Set-StrictMode -Version Latest
 
-$Commands = @("help", "up", "down", "ps", "logs", "api", "test", "lint", "format", "check", "migrate", "revision", "workers", "reset")
+$Commands = @("help", "up", "down", "ps", "logs", "api", "test", "lint", "format", "check", "coverage", "migrate", "revision", "workers", "reset")
 $Command = "help"
 $App = $false
 $Build = $false
@@ -189,6 +191,14 @@ try {
             Invoke-InBackend "uv" @("run", "ruff", "format")
             Write-Step "ruff check --fix"
             Invoke-InBackend "uv" @("run", "ruff", "check", "--fix")
+        }
+        "coverage" {
+            # Every test, so the figures match CI's; a subset would fail the gate.
+            Write-Step "pytest under coverage"
+            Invoke-InBackend "uv" @("run", "coverage", "run", "-m", "pytest")
+            Invoke-InBackend "uv" @("run", "coverage", "json", "-q")
+            Write-Step "coverage gate"
+            Invoke-InBackend "uv" @("run", "python", "-m", "scripts.coverage_gate", "coverage.json")
         }
         "check" {
             Invoke-Lint

@@ -131,6 +131,7 @@ markers = [
 [dependency-groups]
 dev = [
     "celery-types>=0.26.0",
+    "coverage>=7.18.0",
     "moto[s3,server]>=5.2.6",
     "mypy>=2.4.1",
     "pytest>=9.2.0",
@@ -140,3 +141,18 @@ dev = [
     "types-boto3[s3]>=1.44.12",
     "types-pyyaml>=6.0.12.20261122",
 ]
+
+# Line coverage of the application code (TASK-14.07). The gate itself is in
+# scripts/coverage_gate.py: 80 % overall, 85 % for app/services and for app/rag.
+[tool.coverage.run]
+source = ["app"]
+# SQLAlchemy's async layer runs database calls in greenlets; without this the lines after
+# them are not seen.
+concurrency = ["thread", "greenlet"]
+data_file = ".coverage"
+
+[tool.coverage.report]
+show_missing = false
+skip_covered = true
+precision = 1
+exclude_also = ["if TYPE_CHECKING:", "raise NotImplementedError", "@overload", "\\.\\.\\.$"]
