@@ -512,6 +512,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - **TASK-15.02 COMPLETED** (2026-12-23): CI job Security with `uv audit` (built into uv, instead of pip-audit), `npm audit` and gitleaks (approved download). No secrets in the history, npm clean, one moderate pillow advisory in code nothing uses, ignored until a fix exists. Each scanner was shown to fail on a planted problem.
 
+- TASK-15.01 and 15.02 CI on main (pushed together): run 51271709144 SUCCESS, all four jobs. Security took 13 s: 139 Python packages, npm 0 findings, 141 commits without secrets. Coverage 98.6 / 97.6 / 99.2 %.
+
 **Exact next task:** **TASK-15.03** (security headers, CORS, trusted hosts, body limit, API docs in production). P-8 waits for your decision.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
