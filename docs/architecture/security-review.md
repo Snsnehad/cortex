@@ -6,12 +6,12 @@ This is a review by the project's own developer (an AI assistant), not an indepe
 
 ## Result
 
-No way to read or change another organization's data was found. **Six weaknesses fixed**, all missing limits or missing input checks; **one decision for you** (P-8, session lifetime); the rest is planned work or accepted, in [Open points](#open-points).
+No way to read or change another organization's data was found. **Six weaknesses fixed**, all missing limits or missing input checks; **one left as it is by your decision** (P-8, session lifetime); the rest is planned work or accepted, in [Open points](#open-points).
 
 | Risk | Verdict |
 |---|---|
 | API1 Broken object level authorization | Holds |
-| API2 Broken authentication | Fixed F-1; open: P-8 |
+| API2 Broken authentication | Fixed F-1; accepted for now: P-8 |
 | API3 Broken object property level authorization | Holds |
 | API4 Unrestricted resource consumption | Fixed F-2, F-3; open: O-1 to O-4 |
 | API5 Broken function level authorization | Holds |
@@ -60,11 +60,11 @@ Tests: `test_abuse_limits_api.py`, `test_request_models.py`, and cases in `test_
 
 | # | Point | Risk | Plan |
 |---|---|---|---|
-| **P-8** | **A session never ends while it is used**: each refresh gives a new 14-day token (G-2). A thief who keeps refreshing stays in until the user also refreshes (which ends both), logs out or changes the password elsewhere | Medium | **Your decision.** Recommended: end every session 90 days after login. It needs no new column |
+| **P-8** | **A session never ends while it is used**: each refresh gives a new 14-day token (G-2). A thief who keeps refreshing stays in until the user also refreshes (which ends both), logs out or changes the password elsewhere | Medium | **Left as it is for now (your decision, 2026-12-23).** Ask again before the public deployment (Phase 16). The option: end every session 90 days after login. It needs no new column |
 | O-1 | No spending limit per organization or in total. One user is limited to 120 questions an hour, but accounts are free (5 per hour and IP) | Medium in public | Set a hard monthly limit at the model provider before deployment (Phase 16); a limit per organization is a product decision |
 | O-2 | No storage limit per organization: 30 files of 25 MB per user and hour | Low now | With the cost estimate in Phase 16 |
 | O-3 | No general limit per user on cheap requests (lists, new conversations, knowledge bases), nor on `/auth/refresh` and `/auth/logout`. IP limits count the load balancer's address behind one (G-3) | Low | Limit at the proxy, with the trusted-proxy setting (Phase 16) |
 | O-4 | Where reranking is switched on (off by default), a search may ask for up to 200 reranked chunks: over a minute of CPU, judging by about 10 s for 30 | Low while off | Lower the maximum before switching reranking on |
 | O-5 | Adding a member still tells whether an email has an account, and joins the person without asking them. Registration tells it too (5 per hour and IP) | Low, limited now | Needs invitations by email, which are out of scope (G-9) |
 | O-6 | Five wrong logins a minute lock an account's login for that minute, so an attacker can keep someone out who is not signed in | Low | Accepted: the alternative is unlimited guessing. Existing sessions keep working |
-| O-7 | Used and expired refresh tokens are never deleted | Housekeeping | Add a cleanup job with P-8 |
+| O-7 | Used and expired refresh tokens are never deleted | Housekeeping | A cleanup job before the public deployment; if P-8 is taken up, it must keep the login time of live sessions |

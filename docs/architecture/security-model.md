@@ -143,7 +143,7 @@ stateDiagram-v2
 | # | Gap / risk | Impact | Status |
 |---|---|---|---|
 | G-1 | **Access tokens cannot be revoked** before they expire (logout, password change, removal from an org) | A stolen access token works for ≤ 15 min. Mitigated: deactivated users are rejected per request, and roles are re-read per request | Accepted (ADR-006) |
-| G-2 | **Sessions have no absolute lifetime**: each refresh issues a new 14-day token | An active session never expires on its own | **Your decision: P-8** (90 days after login recommended) |
+| G-2 | **Sessions have no absolute lifetime**: each refresh issues a new 14-day token | An active session never expires on its own | Accepted for now (P-8, 2026-12-23); ask again before the public deployment |
 | G-3 | **Client IP is the TCP peer**; behind a load balancer all users share its IP | IP limits would apply to everyone together | **Planned:** trusted-proxy configuration in Phase 16, before any public deployment |
 | G-4 | `POST /orgs/{id}/members` tells whether an email has an account, and the person's name. **Anyone** can do this, as owner of an organization they create | Email enumeration, limited to 30 per user and hour | Limited in TASK-15.01; a full fix needs invitations |
 | G-5 | A failed refresh does not clear the cookie | The client goes to login, which overwrites it; no security impact | Accepted |
