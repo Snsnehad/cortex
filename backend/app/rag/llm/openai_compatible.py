@@ -42,6 +42,7 @@ from app.rag.llm.base import (
 logger = get_logger("cortex.llm")
 
 CONNECT_TIMEOUT_SECONDS = 10.0
+MODEL_NAME_MAX = 120  # messages.model, usage_events.model
 MALFORMED = "The language model service returned a response that is not in the expected format."
 
 
@@ -129,8 +130,8 @@ class OpenAICompatibleLLM:
         except (ValueError, KeyError, IndexError, TypeError, AttributeError) as exc:
             raise LLMRequestError(MALFORMED) from exc
         return Completion(
-            text=text,
-            model=str(model),
+            text=_storable(text),
+            model=_storable(str(model))[:MODEL_NAME_MAX],
             usage=usage,
             finish_reason=finish_reason,
             latency_ms=_ms(started),
@@ -211,8 +212,9 @@ class OpenAICompatibleLLM:
                     if piece:
                         if not isinstance(piece, str):
                             raise TypeError("content is not text")
-                        parts.append(piece)
-                        yield Delta(piece)
+                        if piece := _storable(piece):
+                            parts.append(piece)
+                            yield Delta(piece)
                     finish_reason = choice.get("finish_reason") or finish_reason
             except (ValueError, KeyError, TypeError, AttributeError) as exc:
                 raise LLMRequestError(MALFORMED) from exc
@@ -220,7 +222,7 @@ class OpenAICompatibleLLM:
             raise LLMUnavailableError("The language model service ended the answer abruptly.")
         completion = Completion(
             text="".join(parts),
-            model=str(model),
+            model=_storable(str(model))[:MODEL_NAME_MAX],
             usage=usage,
             finish_reason=finish_reason,
             latency_ms=_ms(started),
@@ -304,6 +306,11 @@ def _usage(raw: Any) -> Usage | None:
     if prompt < 0 or completion < 0:
         raise ValueError("negative token count")
     return Usage(prompt_tokens=prompt, completion_tokens=completion)
+
+
+def _storable(text: str) -> str:
+    """Without NUL, which PostgreSQL text refuses: one in an answer would lose the answer."""
+    return text.replace("\x00", "")
 
 
 def _ms(started: float) -> float:

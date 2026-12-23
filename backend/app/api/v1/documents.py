@@ -28,6 +28,7 @@ from typing import Annotated
 from anyio import to_thread
 from fastapi import APIRouter, Query, Request, status
 from fastapi.responses import RedirectResponse, Response, StreamingResponse
+from pydantic import AfterValidator
 
 from app.dependencies.database import DbSession
 from app.dependencies.orgs import OrgContextDep
@@ -45,6 +46,7 @@ from app.schemas.documents import (
     DocumentStatusOut,
 )
 from app.schemas.pagination import Page
+from app.schemas.requests import no_nul
 from app.services.documents import DocumentService
 from app.storage.base import content_disposition
 from app.uploads import detect_upload, receive_upload
@@ -127,6 +129,7 @@ async def list_documents(
     q: Annotated[
         str | None,
         Query(max_length=200, description="Case-insensitive search in the filename."),
+        AfterValidator(no_nul),
     ] = None,
 ) -> Page[DocumentOut]:
     result = await DocumentService(session, storage).list_in_kb(
@@ -204,8 +207,11 @@ async def reprocess_document(
     session: DbSession,
     storage: StorageDep,
     queue: JobQueueDep,
+    rate_limits: RateLimitsDep,
 ) -> DocumentAccepted:
-    """Any member (ADR-010). 409 JOB_ALREADY_ACTIVE while the document is being processed."""
+    """Any member (ADR-010). 409 JOB_ALREADY_ACTIVE while the document is being processed.
+    Counts towards the upload quota: both ingest a document."""
+    await rate_limits.check(rate_limits.upload_user, str(ctx.user_id), fail_closed=False)
     added = await DocumentService(session, storage).reprocess(ctx, document_id)
     await to_thread.run_sync(queue.enqueue_ingest, added.job.id)  # after the commit
     return DocumentAccepted.from_domain(added)

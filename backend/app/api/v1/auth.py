@@ -147,8 +147,11 @@ async def change_password(
     body: ChangePasswordRequest,
     user: CurrentUser,
     auth: AuthServiceDep,
+    rate_limits: RateLimitsDep,
     refresh_token: RefreshCookie = None,
 ) -> None:
+    # Before the hash: a stolen access token must not buy unlimited password guesses.
+    await rate_limits.check(rate_limits.password_change_user, str(user.id))
     await auth.change_password(
         user,
         current_password=body.current_password,

@@ -8,6 +8,7 @@ from pydantic import BaseModel, Field, StringConstraints, model_validator
 
 from app.models import DocumentStatus
 from app.models.knowledge_base import CHUNK_SIZE_MAX, CHUNK_SIZE_MIN
+from app.schemas.requests import RequestModel
 from app.services.knowledge_bases import KnowledgeBaseWithStats, UpdatedKnowledgeBase
 
 KbName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
@@ -16,7 +17,7 @@ ChunkSize = Annotated[int, Field(ge=CHUNK_SIZE_MIN, le=CHUNK_SIZE_MAX)]
 ChunkOverlap = Annotated[int, Field(ge=0, lt=CHUNK_SIZE_MAX)]
 
 
-class KnowledgeBaseCreate(BaseModel):
+class KnowledgeBaseCreate(RequestModel):
     name: KbName
     description: Description | None = None
     chunk_size_tokens: ChunkSize | None = Field(
@@ -27,7 +28,7 @@ class KnowledgeBaseCreate(BaseModel):
     )
 
 
-class KnowledgeBaseUpdate(BaseModel):
+class KnowledgeBaseUpdate(RequestModel):
     """Only the fields sent are changed. ``description: null`` clears the description."""
 
     name: KbName | None = None

@@ -17,13 +17,14 @@ from app.models import (
 )
 from app.rag.retrieval.dense import MAX_QUERY_CHARACTERS
 from app.rag.retrieval.pipeline import MAX_FINAL_K, Mode
+from app.schemas.requests import RequestModel
 
 Question = Annotated[
     str, StringConstraints(strip_whitespace=True, min_length=1, max_length=MAX_QUERY_CHARACTERS)
 ]
 
 
-class AskOptions(BaseModel):
+class AskOptions(RequestModel):
     """Retrieval choices for this question; omitted ones take the server's settings."""
 
     model_config = ConfigDict(extra="forbid")
@@ -35,7 +36,7 @@ class AskOptions(BaseModel):
     )
 
 
-class AskRequest(BaseModel):
+class AskRequest(RequestModel):
     model_config = ConfigDict(extra="forbid")
 
     content: Question

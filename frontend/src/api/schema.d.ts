@@ -349,6 +349,7 @@ export interface paths {
         /**
          * Reprocess Document
          * @description Any member (ADR-010). 409 JOB_ALREADY_ACTIVE while the document is being processed.
+         *     Counts towards the upload quota: both ingest a document.
          */
         post: operations["reprocess_document_api_v1_orgs__org_id__documents__document_id__reprocess_post"];
         delete?: never;

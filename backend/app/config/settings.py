@@ -308,7 +308,14 @@ class RateLimitSettings(BaseModel):
     login_per_ip_per_minute: int = Field(default=10, ge=1)
     login_per_email_per_minute: int = Field(default=5, ge=1)
     register_per_ip_per_hour: int = Field(default=5, ge=1)
+    # Uploads and reprocess requests together: each one ingests a document.
     upload_per_user_per_hour: int = Field(default=30, ge=1)
+    # TASK-15.01. Password changes: each attempt tests a guess of the current password, so a
+    # stolen access token must not get unlimited tries. Adding members: the answer tells
+    # whether an email has an account, and anyone can be an admin of their own organization.
+    password_change_per_user_per_hour: int = Field(default=10, ge=1)
+    member_add_per_user_per_hour: int = Field(default=30, ge=1)
+    org_create_per_user_per_hour: int = Field(default=10, ge=1)
     # Searches per user per minute (TASK-08.05): each one embeds a question.
     search_per_user_per_minute: int = Field(default=60, ge=1)
     # Questions per user (TASK-11.05): each one calls the language model, so it costs money.
@@ -440,6 +447,10 @@ class Settings(BaseSettings):
             problems.append("rate_limit.enabled must be true")
         if self.llm.provider == "fake":
             problems.append("llm.provider must not be 'fake'")
+        # The key and the customers' text would travel readable by anyone on the way.
+        for name, api in (("llm", self.llm), ("embeddings", self.embeddings)):
+            if api.api_key is not None and not (api.base_url or "https://").startswith("https://"):
+                problems.append(f"{name}.base_url must be https:// when {name}.api_key is set")
         if self.metrics.enabled and (
             self.metrics.token is None
             or len(self.metrics.token.get_secret_value()) < MIN_JWT_SECRET_LENGTH

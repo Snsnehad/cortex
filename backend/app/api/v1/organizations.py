@@ -14,6 +14,7 @@ from app.dependencies.auth import CurrentUser
 from app.dependencies.database import DbSession
 from app.dependencies.orgs import AdminContext, OrgContextDep, OwnerContext
 from app.dependencies.pagination import CursorCodecDep, PageParams
+from app.dependencies.rate_limit import RateLimitsDep
 from app.schemas.organizations import (
     AddMemberRequest,
     ChangeRoleRequest,
@@ -45,8 +46,12 @@ async def list_my_organizations(
 
 @router.post("", status_code=status.HTTP_201_CREATED, response_model=OrganizationOut)
 async def create_organization(
-    body: OrganizationCreate, user: CurrentUser, service: Organizations
+    body: OrganizationCreate,
+    user: CurrentUser,
+    service: Organizations,
+    rate_limits: RateLimitsDep,
 ) -> OrganizationOut:
+    await rate_limits.check(rate_limits.org_create_user, str(user.id))
     return OrganizationOut.from_domain(await service.create(body.name, owner=user))
 
 
@@ -72,8 +77,13 @@ async def list_members(
 
 @router.post("/{org_id}/members", status_code=status.HTTP_201_CREATED, response_model=MemberOut)
 async def add_member(
-    body: AddMemberRequest, ctx: AdminContext, service: Organizations
+    body: AddMemberRequest,
+    ctx: AdminContext,
+    service: Organizations,
+    rate_limits: RateLimitsDep,
 ) -> MemberOut:
+    # Per user, not per organization: a new organization must not bring new attempts.
+    await rate_limits.check(rate_limits.member_add_user, str(ctx.user_id))
     membership = await service.add_member(ctx, email=str(body.email), role=body.role)
     return MemberOut.from_membership(membership)
 

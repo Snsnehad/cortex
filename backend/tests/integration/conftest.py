@@ -162,6 +162,9 @@ def test_settings(migrated_database_url: str, tmp_path: Path) -> Settings:
                     "login_per_email_per_minute": 10_000,
                     "register_per_ip_per_hour": 10_000,
                     "upload_per_user_per_hour": 10_000,
+                    "password_change_per_user_per_hour": 10_000,
+                    "member_add_per_user_per_hour": 10_000,
+                    "org_create_per_user_per_hour": 10_000,
                     "search_per_user_per_minute": 10_000,
                 }
             ),

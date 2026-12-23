@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- 2026-12-23 — Security review against the OWASP API Top 10: docs/architecture/security-review.md [TASK-15.01].
 - 2026-12-18 — Backend coverage gate: CI runs the suite under coverage and fails below 80 % of `app/` or 85 % of `app/services` or `app/rag` (now 98.6 / 97.6 / 99.2 %); `scripts\dev.cmd coverage` runs the same check locally [TASK-14.07].
 - 2026-12-16 — Database query analysis: `uv run python -m scripts.db_analysis` records the SQL of the API's common requests and explains each one on a throwaway database with 40 organizations of history (report docs/testing/database-analysis.md) [TASK-14.06].
 - 2026-12-16 — API load test: `uv run python -m scripts.load_test` measures latency and throughput of login, list, search and ask (fake model) at 1, 4 and 8 users against a throwaway API. One worker on the laptop: search ~22 and ask ~14 requests/s, no errors in 11,392 requests [TASK-14.05].
@@ -42,11 +43,13 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 - 2026-12-01 — Search observability: every search returns and logs a trace (time per stage, how many results each stage kept, total), and `GET /metrics` exposes Prometheus histograms per retrieval stage, searches by outcome and hits dropped at hydration; labels never identify an organization, user or question. Staging/production require a metrics token [TASK-09.04].
 
 ### Changed
+- 2026-12-23 — New limits per user and hour: 10 password-change attempts, 30 members added, 10 organizations created; reprocessing counts towards the 30 uploads. Staging/production refuse a model or embedding API key over `http://` [TASK-15.01].
 - 2026-12-16 — New index `ix_processing_jobs_organization_id_finished_at` (migration c4e8a1f2b6d3): the documents report no longer scans every organization's processing jobs [TASK-14.06].
 - 2026-12-01 — Search response: `trace` (stages_ms, counts, total_ms) replaces `timings_ms`, `candidates` and `dropped` [TASK-09.04].
 - 2026-12-01 — The search endpoint now runs the full retrieval pipeline and returns one ranked list: `mode` is `hybrid` (default, semantic and keyword results fused), `dense` or `sparse`; every knob (candidates per retriever, fused_k, final_k, min_score, weights, reranking) defaults to the server's settings and can be overridden per request; each hit says how it got there (rank in each list, fused and reranker scores). Replaces the separate `dense` / `sparse` lists, `mode=both` and `top_k`; unknown request fields are now refused. Reranking can be requested only where the server enables it [TASK-09.03].
 
 ### Fixed
+- 2026-12-23 — Text containing a NUL character answered 500; it is now a 422 naming the field. One in a language model reply no longer loses the answer [TASK-15.01].
 - 2026-12-10 — **Security:** error logs no longer include the local variables of the failing code. They could contain the password of a login that failed with a server error, and the database password, which redaction could not see because they sat inside other values (ADR-056).
 - 2026-12-03 — Creating the vector collection from several requests at once could fail with "index unavailable": Qdrant briefly answers 500 for a collection another request is still creating (seen once in CI). The configuration is now re-read after short waits (about 1.5 s at most) before giving up.
 - 2026-11-29 — Keyword search no longer depends on other organizations' documents: word rarity (IDF) is now computed over the knowledge bases searched, from the database, instead of over the shared vector collection; existing knowledge bases need a reindex (new embedding profile version 2) [TASK-08.06].

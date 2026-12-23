@@ -508,6 +508,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - TASK-14.07 CI on main: run 50252096433 SUCCESS; the gate step printed the same figures as locally (98.6 / 97.6 / 99.2 %). The backend job now takes 5 min 21 s (about 3 min before coverage), within its 15-minute limit.
 
-**Exact next task:** **TASK-15.01** (OWASP API Top-10 review). PHASE-14 is complete except TASK-14.04's real run (BLOCKED on B-03).
+- **TASK-15.01 COMPLETED** (2026-12-23): OWASP API Top 10 review (docs/architecture/security-review.md). No cross-tenant access found. Six weaknesses reproduced, then fixed: no limit on password-change attempts, reprocessing, new organizations and adding members (which let any user look up accounts and names by email), NUL characters answering 500, and API keys accepted over http. 3293 passed, 1 skipped; mutations 12/12. P-8 (absolute session lifetime) waits for your decision.
+
+**Exact next task:** **TASK-15.02** (dependency and secret scanning).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

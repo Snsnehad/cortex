@@ -281,6 +281,30 @@ async def test_the_key_the_question_and_the_answer_are_never_logged() -> None:
     assert any(e["event"] == "llm.retry" for e in logs)
 
 
+async def test_what_the_database_cannot_store_is_removed_from_a_completion() -> None:
+    body = {
+        "model": "m\x00" + "x" * 300,
+        "choices": [{"message": {"content": "Pay\x00day"}, "finish_reason": "stop"}],
+    }
+
+    done = await llm(Api(lambda request: httpx.Response(200, json=body))).complete(MESSAGES)
+
+    assert done.text == "Payday"
+    assert done.model == "m" + "x" * 119
+
+
+async def test_what_the_database_cannot_store_is_removed_from_a_stream() -> None:
+    events = [chunk("Pay\x00"), chunk("\x00"), chunk("day", finish="stop")]
+    for event in events:
+        event["model"] = "m\x00" + "x" * 300
+
+    *pieces, final = await collect(llm(Api(streamed(sse(*events)))).stream(MESSAGES))
+
+    assert pieces == [Delta("Pay"), Delta("day")]
+    assert isinstance(final, Completion)
+    assert (final.text, final.model) == ("Payday", "m" + "x" * 119)
+
+
 # --- streams --------------------------------------------------------------------------------
 
 

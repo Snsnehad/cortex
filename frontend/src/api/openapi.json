@@ -4500,7 +4500,7 @@
     },
     "/api/v1/orgs/{org_id}/documents/{document_id}/reprocess": {
       "post": {
-        "description": "Any member (ADR-010). 409 JOB_ALREADY_ACTIVE while the document is being processed.",
+        "description": "Any member (ADR-010). 409 JOB_ALREADY_ACTIVE while the document is being processed.\nCounts towards the upload quota: both ingest a document.",
         "operationId": "reprocess_document_api_v1_orgs__org_id__documents__document_id__reprocess_post",
         "parameters": [
           {

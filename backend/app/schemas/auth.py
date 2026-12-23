@@ -7,6 +7,7 @@ from typing import Annotated, Literal
 from pydantic import BaseModel, ConfigDict, EmailStr, Field, StringConstraints
 
 from app.models import OrgRole
+from app.schemas.requests import RequestModel
 
 # The password policy (length, email check) is enforced by app.core.passwords; this cap only
 # stops absurd payloads before any hashing work.
@@ -14,25 +15,25 @@ RawPassword = Annotated[str, Field(min_length=1, max_length=1024)]
 Name = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
-class RegisterRequest(BaseModel):
+class RegisterRequest(RequestModel):
     email: EmailStr
     password: RawPassword
     full_name: Name
     organization_name: Name | None = None
 
 
-class LoginRequest(BaseModel):
+class LoginRequest(RequestModel):
     # Plain string: an unusual address must fail with the generic credentials error, not a
     # 422 that reveals what the server considers a valid account email.
     email: Annotated[str, Field(min_length=1, max_length=320)]
     password: RawPassword
 
 
-class UpdateMeRequest(BaseModel):
+class UpdateMeRequest(RequestModel):
     full_name: Name
 
 
-class ChangePasswordRequest(BaseModel):
+class ChangePasswordRequest(RequestModel):
     current_password: RawPassword
     new_password: RawPassword
 

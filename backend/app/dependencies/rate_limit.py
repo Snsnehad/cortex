@@ -5,8 +5,8 @@ named policies and enforces them:
 
 * allowed → nothing happens;
 * over the limit → 429 ``RATE_LIMITED`` with a ``Retry-After`` header;
-* Redis unavailable → fail closed: 503 ``RATE_LIMIT_UNAVAILABLE`` (every policy today
-  guards authentication; a fail-open policy can pass ``fail_closed=False``).
+* Redis unavailable → fail closed: 503 ``RATE_LIMIT_UNAVAILABLE``, unless the route passes
+  ``fail_closed=False`` (soft quotas: uploads, reprocessing, search).
 
 Routes use the IP dependencies (``LoginIpLimit``, ``RegisterIpLimit``); the per-email login
 limit needs the parsed body, so the login route calls ``guard.check`` itself.
@@ -45,6 +45,15 @@ class RateLimitGuard:
         self.login_email = RateLimitPolicy("login_email", config.login_per_email_per_minute, 60)
         self.register_ip = RateLimitPolicy("register_ip", config.register_per_ip_per_hour, 3600)
         self.upload_user = RateLimitPolicy("upload_user", config.upload_per_user_per_hour, 3600)
+        self.password_change_user = RateLimitPolicy(
+            "password_change_user", config.password_change_per_user_per_hour, 3600
+        )
+        self.member_add_user = RateLimitPolicy(
+            "member_add_user", config.member_add_per_user_per_hour, 3600
+        )
+        self.org_create_user = RateLimitPolicy(
+            "org_create_user", config.org_create_per_user_per_hour, 3600
+        )
         self.search_user = RateLimitPolicy("search_user", config.search_per_user_per_minute, 60)
         self.ask_user_minute = RateLimitPolicy(
             "ask_user_minute", config.ask_per_user_per_minute, 60

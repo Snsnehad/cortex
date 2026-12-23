@@ -16,11 +16,12 @@ from app.rag.retrieval.pipeline import (
 )
 from app.rag.retrieval.scope import MAX_KNOWLEDGE_BASES_PER_SEARCH
 from app.rag.retrieval.trace import RetrievalTrace
+from app.schemas.requests import RequestModel
 
 Candidates = Annotated[int, Field(ge=1, le=MAX_CANDIDATES)]
 
 
-class SearchRequest(BaseModel):
+class SearchRequest(RequestModel):
     # Unknown fields are refused, so a misspelt knob (or 08.05's top_k) is not silently ignored.
     model_config = ConfigDict(extra="forbid")
 

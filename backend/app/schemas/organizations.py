@@ -7,16 +7,17 @@ from typing import Annotated
 from pydantic import BaseModel, EmailStr, StringConstraints
 
 from app.models import OrganizationMembership, OrgRole
+from app.schemas.requests import RequestModel
 from app.services.organizations import OrganizationWithRole
 
 OrgName = Annotated[str, StringConstraints(strip_whitespace=True, min_length=1, max_length=200)]
 
 
-class OrganizationCreate(BaseModel):
+class OrganizationCreate(RequestModel):
     name: OrgName
 
 
-class OrganizationUpdate(BaseModel):
+class OrganizationUpdate(RequestModel):
     name: OrgName
 
 
@@ -39,12 +40,12 @@ class OrganizationOut(BaseModel):
         return cls.from_domain(OrganizationWithRole(membership.organization, membership.role))
 
 
-class AddMemberRequest(BaseModel):
+class AddMemberRequest(RequestModel):
     email: EmailStr
     role: OrgRole = OrgRole.MEMBER
 
 
-class ChangeRoleRequest(BaseModel):
+class ChangeRoleRequest(RequestModel):
     role: OrgRole
 
 

@@ -150,6 +150,16 @@ def test_deployed_environment_accepts_safe_configuration(environment: str) -> No
         pytest.param({"rate_limit": {"enabled": False}}, "rate_limit.enabled", id="rate-limit-off"),
         pytest.param({"metrics": {}}, "metrics.token", id="metrics-without-token"),
         pytest.param({"llm": {"provider": "fake"}}, "llm.provider", id="fake-llm"),
+        pytest.param(
+            {"llm": {"base_url": "http://llm.example/v1", "api_key": "k"}},
+            "llm.base_url",
+            id="llm-key-over-http",
+        ),
+        pytest.param(
+            {"embeddings": {"base_url": "http://emb.example/v1", "api_key": "k"}},
+            "embeddings.base_url",
+            id="embeddings-key-over-http",
+        ),
         pytest.param({"metrics": {"token": "m" * 31}}, "metrics.token", id="short-metrics-token"),
     ],
 )
@@ -158,6 +168,12 @@ def test_production_refuses_unsafe_configuration(
 ) -> None:
     with pytest.raises(ValidationError, match=re.escape(expected_problem)):
         make_settings(**safe_production_overrides(**changes))
+
+
+def test_production_accepts_a_model_server_without_a_key_on_the_private_network() -> None:
+    llm = {"base_url": "http://ollama:11434/v1"}
+
+    assert make_settings(**safe_production_overrides(llm=llm)).llm.api_key is None
 
 
 def test_production_with_only_defaults_reports_every_problem_at_once() -> None:
