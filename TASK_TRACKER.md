@@ -24,12 +24,12 @@
 | PHASE-12 | Frontend | COMPLETED | 12 / 12 |
 | PHASE-13 | Analytics & monitoring | COMPLETED | 3 / 3 (+1 stretch, not started) |
 | PHASE-14 | Testing & performance | IN_PROGRESS | 6 / 7 |
-| PHASE-15 | Security & prod readiness | IN_PROGRESS | 1 / 5 |
+| PHASE-15 | Security & prod readiness | IN_PROGRESS | 2 / 5 |
 | PHASE-16 | Production deployment | NOT_STARTED | 0 / 5 |
 | PHASE-17 | Documentation & portfolio | NOT_STARTED | 0 / 4 |
 
 **Current task:** none (Phase 11 complete; TASK-10.07 BLOCKED on B-03 for its real-model run; TASK-11.03 streaming is an optional stretch).
-**Next task:** TASK-15.02 (dependency and secret scanning). Open decision P-8 (absolute session lifetime, from TASK-15.01). PHASE-14 is done except TASK-14.04's real run (BLOCKED on B-03), so milestone M12 lacks the answer-quality numbers. P-7 (stored keyword statistics, from TASK-14.06) answered 2026-12-16: left as it is, revisit at ~10,000 chunks per knowledge base. TASK-14.04 code is done; its real run waits for B-03. Still open elsewhere: TASK-10.07 (real-model run, BLOCKED on B-03). PROJECT_PLAN.md puts a **scope checkpoint** at M11 (UI functional), reached with PHASE-12.
+**Next task:** TASK-15.03 (security headers, CORS, trusted hosts, body limit, API docs in production). Open decision P-8 (absolute session lifetime, from TASK-15.01). PHASE-14 is done except TASK-14.04's real run (BLOCKED on B-03), so milestone M12 lacks the answer-quality numbers. P-7 (stored keyword statistics, from TASK-14.06) answered 2026-12-16: left as it is, revisit at ~10,000 chunks per knowledge base. TASK-14.04 code is done; its real run waits for B-03. Still open elsewhere: TASK-10.07 (real-model run, BLOCKED on B-03). PROJECT_PLAN.md puts a **scope checkpoint** at M11 (UI functional), reached with PHASE-12.
 
 ## Known blockers
 
@@ -231,7 +231,7 @@ Column key: **Dep** = dependencies · **Files** = created/modified · **Tests** 
 | ID | Description | Status | Dep | Files | Tests | Result | Notes / remaining |
 |---|---|---|---|---|---|---|---|
 | TASK-15.01 | OWASP API review | COMPLETED | 13.01 | docs/architecture/security-review.md (each of the ten risks, six fixes, open points), security-model.md brought up to date (Phases 7–11, limits, G-2, G-4); limits per user and hour (`app/dependencies/rate_limit.py`, settings, routes): password change 10, members added 30, organizations 10, reprocess within the upload quota; `app/schemas/requests.py` (`RequestModel`: NUL → 422) under every request body; model replies without NUL, model name cut to 120; http:// refused for a model or embedding API key in staging/production; API_SPECIFICATION, .env.example, OpenAPI document and frontend types | tests/integration/test_abuse_limits_api.py (6), tests/unit/test_request_models.py (2), cases in test_settings.py and test_llm_openai_compatible.py | ruff · format · mypy · pytest 3293 passed, 1 skipped · weaknesses reproduced on the running app before the fixes (12 password guesses, 40 organizations, 60 emails unhindered; 11 requests with NUL → 500) · mutations 12 of 12 killed · every doc link resolves | **Open decision P-8** (sessions have no absolute end; 90 days recommended). O-1 to O-7 recorded in the review, mostly for Phase 16. By the project's own developer, not an independent penetration test. |
-| TASK-15.02 | Dependency + secret scanning | NOT_STARTED | 01.09 | | | | |
+| TASK-15.02 | Dependency + secret scanning | COMPLETED | 01.09 | .github/workflows/ci.yml (job Security: `uv audit`, `npm audit --audit-level=high`, gitleaks 8.30.1 over the whole history, checksum pinned), docs/development/README.md "Security scans", TECH_STACK.md | n/a (CI job) | first results: Python 139 packages, 1 moderate (pillow GHSA-rr9w-vmjp-9cg9, code not used, no fix yet: ignored only until fixed) · npm 474 packages, 0 · git history 139 commits, no secrets · each scanner shown to fail on a planted problem (a key committed then deleted, lodash 4.17.15, the pillow advisory not ignored) | `uv audit` instead of the planned pip-audit: no new packages, but uv calls it experimental (uv is pinned). Runs on push, not on a schedule. OS packages of the base images are not scanned. |
 | TASK-15.03 | Headers, CORS, hosts, body limits | NOT_STARTED | 15.01 | | | | |
 | TASK-15.04 | File & prompt-injection risk review | NOT_STARTED | 10.07 | | | | |
 | TASK-15.05 | Backup/restore runbook + drill | NOT_STARTED | 07.05 | | | | |

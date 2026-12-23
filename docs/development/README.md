@@ -196,6 +196,7 @@ logger.info("document.uploaded", document_id=str(doc.id), size_bytes=size)  # ev
 |---|---|
 | **Backend** | `uv sync --frozen` (lockfile must be current) → ruff → format check → strict mypy → **full** pytest, including integration tests against real PostgreSQL 17.12, Redis 7.4.12 and Qdrant 1.20.2 service containers on the same host ports as local compose |
 | **Docker image** | Builds the production image (buildx, GitHub Actions cache), runs it read-only with all capabilities dropped, and checks it becomes healthy, runs as uid 10001, contains no dev dependencies, and logs only JSON |
+| **Security** | No known vulnerability in the locked Python packages (`uv audit`) or npm packages (`npm audit`, high and critical), and no secret anywhere in the git history (gitleaks). See [below](#security-scans-task-1502) |
 
 The local equivalent of the backend job is `scripts\dev.cmd check` (with the compose stack up).
 
@@ -211,6 +212,26 @@ docker run --rm -v "${PWD}:/repo" -w /repo rhysd/actionlint:1.7.12
 gh api repos/actions/checkout/releases/latest --jq .tag_name
 gh api repos/actions/checkout/commits/<tag> --jq .sha
 ```
+
+## Security scans (TASK-15.02)
+
+The CI job **Security** runs three scans. It can fail without any change of yours, when a new advisory is published; the other jobs then still show whether the code works. It runs with every push and pull request, so a quiet repository is not scanned: push, or start the workflow by hand, before a deployment.
+
+| Scan | Fails on | Run it locally |
+|---|---|---|
+| `uv audit` (in `backend/`): every package in `uv.lock`, development ones too, against the OSV database | any known vulnerability not listed in `ci.yml` | `uv audit --frozen --preview-features audit-command` |
+| `npm audit` (in `frontend/`): every package in `package-lock.json` | high and critical | `npm audit` |
+| gitleaks 8.30.1: every commit, values hidden in the log | anything that looks like a real key | `gitleaks git --redact -v .` ([releases](https://github.com/gitleaks/gitleaks/releases)) |
+
+**A vulnerable package:** upgrade it (`uv lock --upgrade-package NAME`, or `npm audit fix`) and run the tests. If there is no fix, check whether Cortex uses the affected part. If it does not, add `--ignore-until-fixed ID` to the step in `ci.yml`, with the reason: it stops being ignored as soon as a fix is released. If it does, remove the use or the package.
+
+**A leaked secret:** revoke it at its provider **first**. The repository is public, so deleting the line, or even rewriting the history, does not take the key back. For a false alarm, put the finding's fingerprint in `.gitleaksignore`.
+
+Accepted today: GHSA-rr9w-vmjp-9cg9 (moderate) in `pillow`, which fastembed brings in: a crafted image can crash a program that runs `ImageMath` on it. Neither Cortex nor any other installed package uses `ImageMath`, and no fix exists yet (2026-12-23).
+
+Not scanned: the operating system packages of the Docker base images.
+
+`uv audit` replaces the `pip-audit` of the plan: it is part of the uv already in use, reads `uv.lock` directly and needs no further packages. uv still calls it experimental; CI pins the uv version.
 
 ## Database layer (TASK-02.01)
 
@@ -469,6 +490,8 @@ Limiter: `app/core/rate_limit.py`. Route dependencies: `app/dependencies/rate_li
 | `POST /auth/login` | `login_ip`: 10 / min | client IP |
 | `POST /auth/login` | `login_email`: 5 / min | email, trimmed and lower-cased |
 | `POST /auth/register` | `register_ip`: 5 / hour | client IP |
+
+The limits per user (password change, members, organizations, uploads, search, questions): [security model §7](../architecture/security-model.md#7-abuse-limits-backendappcorerate_limitpy-adr-011).
 
 - **Atomic**: one Lua script trims, counts and records. Never split it into separate Redis calls: concurrent requests would then all see "under the limit" (the concurrency test catches this).
 - **Rejections are not recorded**, so a client that keeps retrying is not locked out forever. `Retry-After` (seconds, rounded up) is when the oldest counted request leaves the window.

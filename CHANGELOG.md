@@ -5,6 +5,7 @@ All notable changes to Cortex are documented here. Format based on [Keep a Chang
 ## [Unreleased]
 
 ### Added
+- 2026-12-23 — CI scans the Python and npm packages for known vulnerabilities and the whole git history for secrets [TASK-15.02].
 - 2026-12-23 — Security review against the OWASP API Top 10: docs/architecture/security-review.md [TASK-15.01].
 - 2026-12-18 — Backend coverage gate: CI runs the suite under coverage and fails below 80 % of `app/` or 85 % of `app/services` or `app/rag` (now 98.6 / 97.6 / 99.2 %); `scripts\dev.cmd coverage` runs the same check locally [TASK-14.07].
 - 2026-12-16 — Database query analysis: `uv run python -m scripts.db_analysis` records the SQL of the API's common requests and explains each one on a throwaway database with 40 organizations of history (report docs/testing/database-analysis.md) [TASK-14.06].

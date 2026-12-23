@@ -10,6 +10,9 @@
 # image:   builds the production Docker images, then smoke-tests them: the backend with the
 #          same hardening flags as compose (read-only FS, no capabilities, non-root); the
 #          frontend's Nginx (health, non-root, SPA routes, asset caching, headers).
+# security: known vulnerabilities in the locked Python and npm packages, and secrets anywhere
+#          in the git history (TASK-15.02). Its own job: an advisory published today must not
+#          hide whether the tests pass. What to do when it fails: docs/development/README.md.
 #
 # Third-party actions are pinned to full commit SHAs (tags can be moved); the version is in
 # the trailing comment.
@@ -33,6 +36,8 @@ concurrency:
 
 env:
   UV_VERSION: "0.13.6"
+  GITLEAKS_VERSION: "8.30.1"
+  GITLEAKS_SHA256: 551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
 
 jobs:
   backend:
@@ -157,6 +162,52 @@ jobs:
 
       - name: Build (tsc -b + vite)
         run: npm run build
+
+  security:
+    name: Security (dependencies, secrets)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # the whole history: a secret deleted later is still public
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@1db35dd8eee11c5894872e0b383ae6c406cf738d # v10.4.0
+        with:
+          version: ${{ env.UV_VERSION }}
+          enable-cache: false
+
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: "26.13.1"
+
+      # Fails on any known vulnerability (OSV). Accepted, each only until a fix exists:
+      # * GHSA-rr9w-vmjp-9cg9 (pillow, via fastembed): a crash in ImageMath, which neither
+      #   Cortex nor fastembed uses.
+      - name: Python packages (uv audit)
+        working-directory: backend
+        run: >-
+          uv audit --frozen --preview-features audit-command
+          --ignore-until-fixed GHSA-rr9w-vmjp-9cg9
+
+      # The steps are independent: one failing must not hide what the others find.
+      - name: npm packages (high and critical fail)
+        if: ${{ !cancelled() }}
+        working-directory: frontend
+        run: npm audit --audit-level=high
+
+      - name: Secrets in the git history (gitleaks)
+        if: ${{ !cancelled() }}
+        run: |
+          set -euo pipefail
+          archive="gitleaks_${GITLEAKS_VERSION}_linux_x64.tar.gz"
+          curl -fsSL --retry 3 -o "/tmp/$archive" \
+            "https://github.com/gitleaks/gitleaks/releases/download/v${GITLEAKS_VERSION}/$archive"
+          echo "$GITLEAKS_SHA256  /tmp/$archive" | sha256sum -c -
+          tar -xzf "/tmp/$archive" -C /tmp gitleaks
+          /tmp/gitleaks git --redact --no-banner -v .
 
   image:
     name: Docker image (build + smoke test)

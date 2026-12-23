@@ -510,6 +510,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - **TASK-15.01 COMPLETED** (2026-12-23): OWASP API Top 10 review (docs/architecture/security-review.md). No cross-tenant access found. Six weaknesses reproduced, then fixed: no limit on password-change attempts, reprocessing, new organizations and adding members (which let any user look up accounts and names by email), NUL characters answering 500, and API keys accepted over http. 3293 passed, 1 skipped; mutations 12/12. P-8 (absolute session lifetime) waits for your decision.
 
-**Exact next task:** **TASK-15.02** (dependency and secret scanning).
+- **TASK-15.02 COMPLETED** (2026-12-23): CI job Security with `uv audit` (built into uv, instead of pip-audit), `npm audit` and gitleaks (approved download). No secrets in the history, npm clean, one moderate pillow advisory in code nothing uses, ignored until a fix exists. Each scanner was shown to fail on a planted problem.
+
+**Exact next task:** **TASK-15.03** (security headers, CORS, trusted hosts, body limit, API docs in production). P-8 waits for your decision.
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.
