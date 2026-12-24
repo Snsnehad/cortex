@@ -139,7 +139,8 @@ Owners and admins; a member → 403 `PERMISSION_DENIED`. `from` and `to` are UTC
   * Queue, read from the broker at each scrape: `cortex_queue_waiting_messages{queue}`, `cortex_queue_unacked_messages`, `cortex_queue_up` (0: the broker did not answer; the scrape still succeeds).
   * Process memory and CPU (`process_*`, Linux).
 * Worker `GET /metrics` on `worker.metrics_port` (off unless set; compose: 9101, never published; **no token**, private network only): `cortex_task_seconds{task, outcome}` (histogram; `outcome` is the job's for job tasks: succeeded / failed / retry / skipped / lost, otherwise Celery's state: success / failure) and the worker main process's `process_*`. Prefork pool processes are summed through `PROMETHEUS_MULTIPROC_DIR` (ADR-055).
-* `GET /api/v1/docs`, `/api/v1/openapi.json` — enabled in dev/staging; disabled or auth-protected in production (decision in TASK-15.04).
+* `GET /api/v1/docs`, `/api/v1/openapi.json` — in development, test and staging; 404 in production (ADR-062).
+* Any request: a `Host` not in `trusted_hosts` → 400 `INVALID_HOST` (not for health checks and `/metrics`); a body over `max_request_body_bytes` (256 KiB; uploads have their own limit) → 413 `PAYLOAD_TOO_LARGE`. Every answer carries security headers and, unless the route sets another, `Cache-Control: no-store`. CORS: only `cors_origins`, with credentials.
 
 ## 4. Rate limits (initial values, configurable)
 

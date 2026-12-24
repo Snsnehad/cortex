@@ -138,6 +138,14 @@ stateDiagram-v2
 - **Deployed-environment guard** ([backend/app/config/settings.py](../../backend/app/config/settings.py)): staging/production refuse to start with the development JWT secret or one under 32 characters, the default database password, `debug`, a wildcard or non-HTTPS CORS origin, local storage, a non-`Secure` refresh cookie, rate limiting disabled, the fake language model, metrics without a token, or a model or embedding API key sent to an `http://` address.
 - **Container** ([backend/Dockerfile](../../backend/Dockerfile), [infra/compose/docker-compose.yml](../../infra/compose/docker-compose.yml)): non-root user, read-only root filesystem, all capabilities dropped, `no-new-privileges`; local service ports bound to 127.0.0.1 only.
 
+## 8a. Browser and transport hardening (ADR-062)
+
+- **API answers** ([security_headers.py](../../backend/app/middleware/security_headers.py)): a policy that forbids everything (`default-src 'none'`), `nosniff`, no framing, `no-store`; HSTS for a year in staging and production.
+- **Web app** ([security-headers.conf](../../frontend/security-headers.conf)): scripts, fonts and connections only from its own origin, no inline script, no `eval`. Injected markup can therefore neither run code nor send data to another site.
+- **Hosts** ([request_guards.py](../../backend/app/middleware/request_guards.py)): any other `Host` is 400 `INVALID_HOST`. Health checks and `/metrics` are left out, because they address the container by IP. Staging and production refuse to start with `*`.
+- **Body**: 256 KiB, checked before authentication; uploads have their own limit (25 MB, streamed).
+- **API docs** are off in production: the page runs a script from a CDN on the origin that holds the refresh cookies.
+
 ## 9. Known gaps and accepted risks
 
 | # | Gap / risk | Impact | Status |
@@ -147,8 +155,8 @@ stateDiagram-v2
 | G-3 | **Client IP is the TCP peer**; behind a load balancer all users share its IP | IP limits would apply to everyone together | **Planned:** trusted-proxy configuration in Phase 16, before any public deployment |
 | G-4 | `POST /orgs/{id}/members` tells whether an email has an account, and the person's name. **Anyone** can do this, as owner of an organization they create | Email enumeration, limited to 30 per user and hour | Limited in TASK-15.01; a full fix needs invitations |
 | G-5 | A failed refresh does not clear the cookie | The client goes to login, which overwrites it; no security impact | Accepted |
-| G-6 | **No CORS middleware yet** (`cors_origins` is validated but not wired) | Browsers refuse all cross-origin calls, which is safe | **Planned:** strict per-environment CORS in TASK-15.03 (needed by the frontend, Phase 12) |
-| G-7 | No security response headers (HSTS, CSP …), no trusted-host check or request-body cap, and API docs are served | Missing browser and transport hardening | **Planned:** TASK-15.03 |
+| G-6 | CORS: only the origins in `cors_origins` may read answers or send the cookie | The web app shares the API's origin, so the list can stay empty | **Closed** in TASK-15.03 (ADR-062) |
+| G-7 | Security headers, trusted hosts, body limit, API docs off in production | See [§8a](#8a-browser-and-transport-hardening-adr-062). Left: the web app's policy allows inline **styles** (its UI library adds them); staging still serves the API docs | **Closed** in TASK-15.03 |
 | G-8 | One JWT signing key, no key id; rotating it signs everyone out | Rotation is disruptive, not unsafe | Accepted |
 | G-9 | No email verification, MFA, password reset or audit log | Account recovery and accountability are limited | Not in the current plan (SSO/OAuth is explicitly out of scope) |
 | G-10 | File parsing, prompt injection and LLM output | Upload intake is hardened (streamed limits, type from bytes, macro/encrypted/zip-bomb refusal, sanitized names: ADR-023, TASK-04.03); parsing has size and time limits; generation defences are in [prompt-injection.md](../testing/prompt-injection.md) | **Planned:** risk review in TASK-15.04 |

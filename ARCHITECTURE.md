@@ -214,7 +214,7 @@ flowchart TD
 ## 10. Configuration & environments
 
 * `pydantic-settings` reads environment variables (`CORTEX_` prefix); `.env` only in development, never committed; `.env.example` documents every variable.
-* `CORTEX_ENV ∈ {development, test, staging, production}`. On startup in `staging`/`production`, validation **refuses to boot** with default/weak secrets, `DEBUG=true`, wildcard CORS, or the local storage backend.
+* `CORTEX_ENV ∈ {development, test, staging, production}`. On startup in `staging`/`production`, validation **refuses to boot** with default/weak secrets, `DEBUG=true`, CORS origins that are not https, any trusted host (`*`), or the local storage backend.
 * Secrets in production come from AWS SSM Parameter Store / Secrets Manager injected as env vars (decided in Phase 16).
 
 ## 11. Observability

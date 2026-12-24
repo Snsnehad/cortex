@@ -119,7 +119,7 @@ uv run uvicorn app.main:create_app --factory --reload --port 8000
 
 | URL | Purpose |
 |---|---|
-| http://127.0.0.1:8000/api/v1/docs | Swagger UI |
+| http://127.0.0.1:8000/api/v1/docs | Swagger UI (not in production) |
 | http://127.0.0.1:8000/api/v1/openapi.json | OpenAPI contract |
 | http://127.0.0.1:8000/api/v1/health/live | Liveness: always 200 while the process serves HTTP; never checks dependencies |
 | http://127.0.0.1:8000/api/v1/health/ready | Readiness: 200 only if PostgreSQL, Redis and Qdrant answer, else 503 with per-dependency status |

@@ -17,8 +17,8 @@ No way to read or change another organization's data was found. **Six weaknesses
 | API5 Broken function level authorization | Holds |
 | API6 Unrestricted access to sensitive business flows | Fixed F-4 |
 | API7 Server side request forgery | Holds: no user-supplied address is ever fetched |
-| API8 Security misconfiguration | Fixed F-5; open: TASK-15.03 |
-| API9 Improper inventory management | Holds; API docs in production: TASK-15.03 |
+| API8 Security misconfiguration | Fixed F-5; the rest fixed in TASK-15.03 |
+| API9 Improper inventory management | Holds; no API docs in production since TASK-15.03 |
 | API10 Unsafe consumption of APIs | Fixed F-5, F-6 |
 
 ## Fixed
@@ -52,7 +52,7 @@ Tests: `test_abuse_limits_api.py`, `test_request_models.py`, and cases in `test_
 
 **API8, configuration.** Staging and production refuse to start with development secrets, debug, wildcard or http CORS origins, local storage, a cookie without `Secure`, rate limits off, the fake model, unprotected metrics, and now a key sent over http (F-6). Errors are generic, readiness shows only exception class names. Missing: security headers, trusted hosts, a general body-size limit (TASK-15.03).
 
-**API9, inventory.** One version (`/api/v1`) plus `/metrics`. CI fails when the committed OpenAPI document differs from the code. `/api/v1/docs` is public in every environment: decided in TASK-15.03.
+**API9, inventory.** One version (`/api/v1`) plus `/metrics`. CI fails when the committed OpenAPI document differs from the code. `/api/v1/docs` was public in every environment; since TASK-15.03 it is off in production.
 
 **API10, unsafe consumption of APIs.** The model's output is treated as untrusted: citations are checked against the sources given, images removed, repeated instructions withheld. Calls have timeouts and bounded retries, malformed replies become a clean 503. Characters the database cannot store were not handled (F-5).
 

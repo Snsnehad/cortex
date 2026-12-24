@@ -10,6 +10,7 @@ at startup instead of running with development defaults.
 """
 
 import os
+import re
 from collections.abc import Iterator
 from decimal import Decimal
 from enum import StrEnum
@@ -18,7 +19,7 @@ from pathlib import Path
 from typing import Any, Literal, Self
 from urllib.parse import quote
 
-from pydantic import BaseModel, Field, SecretStr, model_validator
+from pydantic import BaseModel, Field, SecretStr, field_validator, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 REPO_ROOT = Path(__file__).resolve().parents[3]
@@ -30,6 +31,9 @@ ENV_NESTED_DELIMITER = "__"
 DEV_JWT_SECRET = "dev-only-insecure-jwt-secret-change-me-0123456789"  # noqa: S105
 DEV_DATABASE_PASSWORD = "cortex"  # noqa: S105
 MIN_JWT_SECRET_LENGTH = 32
+# What browsers send as Origin: no path, no trailing slash, lower case.
+_ORIGIN = re.compile(r"https?://[a-z0-9.-]+(:\d+)?")
+_HOST_NAME = re.compile(r"[a-z0-9]([a-z0-9.-]*[a-z0-9])?")
 
 
 class Environment(StrEnum):
@@ -42,6 +46,12 @@ class Environment(StrEnum):
     def is_deployed(self) -> bool:
         """True for environments reachable by real users (strict safety rules apply)."""
         return self in {Environment.STAGING, Environment.PRODUCTION}
+
+    @property
+    def serves_api_docs(self) -> bool:
+        """Swagger UI and the OpenAPI document. Not in production: the page runs a script from
+        a CDN on the origin that holds the users' refresh cookies."""
+        return self is not Environment.PRODUCTION
 
 
 class DatabaseSettings(BaseModel):
@@ -373,8 +383,16 @@ class Settings(BaseSettings):
     log_level: Literal["DEBUG", "INFO", "WARNING", "ERROR"] = "INFO"
     # json: one JSON object per line (machines, deployed envs). console: coloured text (local).
     log_format: Literal["json", "console"] = "json"
-    # JSON list in env vars, e.g. CORTEX_CORS_ORIGINS=["https://app.example.com"]
+    # Other origins whose pages may call the API. The web app shares the API's origin and needs
+    # no entry: [] is the safest value. JSON list in env vars, e.g.
+    # CORTEX_CORS_ORIGINS=["https://app.example.com"]
     cors_origins: list[str] = Field(default_factory=lambda: ["http://localhost:5173"])
+    # Names the API answers to (the Host header, without port), e.g.
+    # CORTEX_TRUSTED_HOSTS=["app.example.com"]. "*": any; refused in staging/production.
+    trusted_hosts: list[str] = Field(default_factory=lambda: ["*"], min_length=1)
+    # Largest request body, except uploads (storage.max_upload_bytes). The longest valid JSON
+    # request is about 30 KB.
+    max_request_body_bytes: int = Field(default=256 * 1024, ge=64 * 1024, le=10 * 1024 * 1024)
 
     database: DatabaseSettings = Field(default_factory=DatabaseSettings)
     redis: RedisSettings = Field(default_factory=RedisSettings)
@@ -390,6 +408,30 @@ class Settings(BaseSettings):
     metrics: MetricsSettings = Field(default_factory=MetricsSettings)
     pricing: PricingSettings = Field(default_factory=PricingSettings)
     chat: ChatSettings = Field(default_factory=ChatSettings)
+
+    @field_validator("cors_origins")
+    @classmethod
+    def _check_origins(cls, origins: list[str]) -> list[str]:
+        for origin in origins:
+            # "*" would let every website send requests with the user's cookie; an entry with
+            # a path or a trailing slash would silently never match.
+            if not _ORIGIN.fullmatch(origin):
+                raise ValueError(
+                    f"{origin!r} is not an origin like https://app.example.com "
+                    "(lower case, no path or trailing slash, no '*')"
+                )
+        return origins
+
+    @field_validator("trusted_hosts")
+    @classmethod
+    def _check_hosts(cls, hosts: list[str]) -> list[str]:
+        for host in hosts:
+            if host != "*" and not _HOST_NAME.fullmatch(host):
+                raise ValueError(
+                    f"{host!r} is not a host name like app.example.com "
+                    "(lower case, no scheme, port or wildcard)"
+                )
+        return hosts
 
     @model_validator(mode="before")
     @classmethod
@@ -435,10 +477,10 @@ class Settings(BaseSettings):
             problems.append("database.password must not be the development default")
         if self.debug:
             problems.append("debug must be false")
-        if not self.cors_origins or any(
-            origin == "*" or not origin.startswith("https://") for origin in self.cors_origins
-        ):
-            problems.append("cors_origins must be explicit https:// origins (no '*')")
+        if any(not origin.startswith("https://") for origin in self.cors_origins):
+            problems.append("cors_origins must be https:// origins, or empty")
+        if "*" in self.trusted_hosts:
+            problems.append("trusted_hosts must name the public host (no '*')")
         if self.storage.backend != "s3":
             problems.append("storage.backend must be 's3'")
         if not self.auth.refresh_cookie_secure:

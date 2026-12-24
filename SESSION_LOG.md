@@ -516,6 +516,8 @@ Newest session first. Each entry is the handoff for the next session.
 
 - P-8 answered (2026-12-23): sessions keep having no absolute end for now; ask again before the public deployment.
 
-**Exact next task:** **TASK-15.03** (security headers, CORS, trusted hosts, body limit, API docs in production).
+- **TASK-15.03 COMPLETED** (2026-12-24): security headers for the API and the web app, CORS for listed origins only, trusted hosts, a 256 KiB body limit, no API docs in production (ADR-062). Two weaknesses reproduced first: request bodies of any size were read into memory before the login check, and a forged Host was used for redirects. 3336 passed, 1 skipped; mutations 20/20; the built web app works under the policy without a violation.
+
+**Exact next task:** **TASK-15.04** (file-processing and prompt-injection risk review).
 
 **How to resume:** say "Resume Cortex development". The assistant reads PROJECT_PLAN, TASK_TRACKER, this log and DECISIONS, checks the repo state, then continues from the next task.

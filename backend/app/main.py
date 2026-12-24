@@ -9,12 +9,14 @@ settings are loaded when the app is built, and tests build isolated apps with th
 Settings.
 """
 
+import re
 from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 
 import redis.asyncio as redis
 from anyio import to_thread
 from fastapi import FastAPI
+from starlette.middleware.cors import CORSMiddleware
 
 from app.api.errors import register_exception_handlers
 from app.api.metrics import METRICS_PATH
@@ -28,7 +30,9 @@ from app.core.rate_limit import RateLimiter
 from app.core.tokens import AccessTokenService
 from app.database.session import create_engine, create_session_factory
 from app.dependencies.rate_limit import RateLimitGuard
-from app.middleware.request_context import RequestContextMiddleware
+from app.middleware.request_context import REQUEST_ID_HEADER, RequestContextMiddleware
+from app.middleware.request_guards import RequestBodyLimitMiddleware, TrustedHostMiddleware
+from app.middleware.security_headers import SecurityHeadersMiddleware
 from app.rag.embeddings import create_embedding_provider
 from app.rag.embeddings.profiles import ProfileRegistry
 from app.rag.embeddings.sparse import create_sparse_encoder
@@ -41,6 +45,8 @@ from app.workers.queue import CeleryJobQueue, create_producer
 
 API_V1_PREFIX = "/api/v1"
 APP_VERSION = "0.1.0"
+DOCS_PATH = f"{API_V1_PREFIX}/docs"
+UPLOAD_PATH = re.compile(f"{API_V1_PREFIX}/orgs/[^/]+/knowledge-bases/[^/]+/documents")
 HEALTH_PATHS = (f"{API_V1_PREFIX}/health/live", f"{API_V1_PREFIX}/health/ready")
 
 logger = get_logger(__name__)
@@ -67,6 +73,7 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
 def create_app(settings: Settings | None = None) -> FastAPI:
     settings = settings or get_settings()
     configure_logging(settings)
+    docs_enabled = settings.environment.serves_api_docs
 
     app = FastAPI(
         lifespan=lifespan,
@@ -74,8 +81,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         version=APP_VERSION,
         summary="Multi-tenant AI knowledge & research engine",
         debug=settings.debug,
-        openapi_url=f"{API_V1_PREFIX}/openapi.json",
-        docs_url=f"{API_V1_PREFIX}/docs",
+        openapi_url=f"{API_V1_PREFIX}/openapi.json" if docs_enabled else None,
+        docs_url=DOCS_PATH if docs_enabled else None,
         redoc_url=None,
     )
     app.state.settings = settings
@@ -128,12 +135,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     if settings.metrics.enabled:  # Prometheus (TASK-09.04); a token in staging/production
         app.include_router(metrics_router)
     register_exception_handlers(app)
-    # Health probes and metrics scrapes every few seconds would drown the access log.
-    app.add_middleware(
-        RequestContextMiddleware,
-        quiet_paths=(*HEALTH_PATHS, METRICS_PATH),
-        route_prefixes=(API_V1_PREFIX,),
-    )
+    add_middleware(app, settings)
 
     logger.info(
         "app.created",
@@ -142,3 +144,39 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         log_format=settings.log_format,
     )
     return app
+
+
+def add_middleware(app: FastAPI, settings: Settings) -> None:
+    """Innermost first: each one added wraps those before it. A request passes security
+    headers → CORS → request context (id, log, 500) → host check → body limit → route."""
+    app.add_middleware(
+        RequestBodyLimitMiddleware,
+        max_bytes=settings.max_request_body_bytes,
+        upload_path=UPLOAD_PATH,
+    )
+    app.add_middleware(
+        TrustedHostMiddleware,
+        allowed_hosts=settings.trusted_hosts,
+        exempt_paths=(*HEALTH_PATHS, METRICS_PATH),
+    )
+    # Health probes and metrics scrapes every few seconds would drown the access log.
+    app.add_middleware(
+        RequestContextMiddleware,
+        quiet_paths=(*HEALTH_PATHS, METRICS_PATH),
+        route_prefixes=(API_V1_PREFIX,),
+    )
+    # Outside the request context, so that a page may read our error answers too. The web app
+    # shares the API's origin and needs none of this; an empty list allows no other origin.
+    app.add_middleware(
+        CORSMiddleware,
+        allow_origins=settings.cors_origins,
+        allow_credentials=True,  # the refresh cookie; still SameSite=Strict
+        allow_methods=["GET", "POST", "PATCH", "DELETE"],
+        allow_headers=["Authorization", "Content-Type", "X-Requested-With", REQUEST_ID_HEADER],
+        expose_headers=["Retry-After", REQUEST_ID_HEADER],
+    )
+    app.add_middleware(
+        SecurityHeadersMiddleware,
+        hsts=settings.environment.is_deployed,
+        docs_path=DOCS_PATH if settings.environment.serves_api_docs else None,
+    )

@@ -45,6 +45,7 @@ def safe_production_overrides(**changes: Any) -> dict[str, Any]:
         "environment": "production",
         "debug": False,
         "cors_origins": ["https://app.example.com"],
+        "trusted_hosts": ["app.example.com"],
         "database": {"password": "a-strong-production-db-password"},
         "storage": {"backend": "s3", "s3_bucket": "cortex-prod-documents"},
         "auth": {"jwt_secret": "p" * 48, "refresh_cookie_secure": True},
@@ -119,6 +120,34 @@ def test_deployed_environment_accepts_safe_configuration(environment: str) -> No
     assert settings.environment.is_deployed
 
 
+def test_deployed_environment_needs_no_cors_origin() -> None:
+    # The web app shares the API's origin: no other origin at all is the safest setting.
+    settings = make_settings(**safe_production_overrides(cors_origins=[]))
+
+    assert settings.cors_origins == []
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"cors_origins": ["*"]},
+        {"cors_origins": ["null"]},
+        {"cors_origins": ["https://app.example.com/"]},
+        {"cors_origins": ["https://App.example.com"]},
+        {"cors_origins": ["https://*.example.com"]},
+        {"trusted_hosts": []},
+        {"trusted_hosts": ["https://app.example.com"]},
+        {"trusted_hosts": ["app.example.com:443"]},
+        {"trusted_hosts": ["*.example.com"]},
+    ],
+)
+def test_an_origin_or_host_that_could_never_match_or_matches_all_is_refused_everywhere(
+    changes: dict[str, Any],
+) -> None:
+    with pytest.raises(ValidationError, match=r"cors_origins|trusted_hosts"):
+        make_settings(**changes)
+
+
 @pytest.mark.parametrize(
     ("changes", "expected_problem"),
     [
@@ -140,7 +169,7 @@ def test_deployed_environment_accepts_safe_configuration(environment: str) -> No
         pytest.param({"debug": True}, "debug must be false", id="debug-on"),
         pytest.param({"cors_origins": ["*"]}, "cors_origins", id="wildcard-cors"),
         pytest.param({"cors_origins": ["http://app.example.com"]}, "cors_origins", id="http-cors"),
-        pytest.param({"cors_origins": []}, "cors_origins", id="no-cors-origins"),
+        pytest.param({"trusted_hosts": ["*"]}, "trusted_hosts", id="any-host"),
         pytest.param({"storage": {"backend": "local"}}, "storage.backend", id="local-storage"),
         pytest.param(
             {"auth": {"jwt_secret": "p" * 48, "refresh_cookie_secure": False}},

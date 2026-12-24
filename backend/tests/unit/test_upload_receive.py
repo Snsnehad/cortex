@@ -27,7 +27,9 @@ TEXT = b"Hello, Cortex.\n" * 100
 
 @pytest.fixture
 def app() -> FastAPI:
-    application = create_app(Settings(_env_file=None))
+    # The general body limit exempts only the real upload path, not this test route: raised, so
+    # that the limits of receive_upload itself are what these tests meet.
+    application = create_app(Settings(_env_file=None, max_request_body_bytes=10 * 1024 * 1024))
 
     @application.post("/api/v1/_test/upload")
     async def upload(request: Request) -> dict[str, Any]:
@@ -168,7 +170,7 @@ async def test_declared_length_too_big_is_refused_before_reading(
         content=body,
         headers={
             "Content-Type": f"multipart/form-data; boundary={BOUNDARY}",
-            "Content-Length": str(50 * MAX_BYTES),
+            "Content-Length": str(5 * MAX_BYTES),
         },
     )
 

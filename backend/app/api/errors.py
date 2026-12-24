@@ -117,13 +117,17 @@ async def handle_http_exception(_request: Request, exc: Exception) -> JSONRespon
     if not isinstance(exc, StarletteHTTPException):
         raise TypeError(exc)
     status = HTTPStatus(exc.status_code)
-    code = {404: "NOT_FOUND", 405: "METHOD_NOT_ALLOWED"}.get(
-        exc.status_code, status.phrase.upper().replace(" ", "_").replace("-", "_")
-    )
+    code = {
+        404: "NOT_FOUND",
+        405: "METHOD_NOT_ALLOWED",
+        413: PayloadTooLargeError.default_code,
+    }.get(exc.status_code, status.phrase.upper().replace(" ", "_").replace("-", "_"))
     # Starlette's default detail is the status phrase; a route may set a custom string.
     message = exc.detail
     if exc.status_code == 404 and exc.detail == status.phrase:
         message = NotFoundError.default_message
+    if exc.status_code == 413 and exc.detail == status.phrase:
+        message = PayloadTooLargeError.default_message
     return error_response(exc.status_code, code, message, headers=exc.headers)
 
 

@@ -255,6 +255,13 @@ jobs:
             echo "dev dependency pytest found in runtime image"; exit 1
           fi
 
+          # Security headers and the API docs of a development container (TASK-15.03)
+          docker exec api python -c "
+          import urllib.request as u
+          h = u.urlopen('http://127.0.0.1:8000/api/v1/health/live').headers
+          assert \"default-src 'none'\" in h['content-security-policy'] and 'server' not in h, dict(h)
+          assert u.urlopen('http://127.0.0.1:8000/api/v1/docs').status == 200"
+
           # Every log line must be JSON (TASK-01.07)
           docker logs api 2>&1 | python3 -c "import json,sys; [json.loads(l) for l in sys.stdin if l.strip()]; print('logs: all JSON')"
 
@@ -295,6 +302,17 @@ jobs:
           curl -fsSI http://127.0.0.1:8080/ | grep -qi "^cache-control: no-cache"
           curl -fsSI http://127.0.0.1:8080/ | grep -qi "^x-frame-options: DENY"
           curl -fsSI http://127.0.0.1:8080/ | grep -qi "^x-content-type-options: nosniff"
+
+          # Every kind of answer carries every security header, once (TASK-15.03).
+          script=$(curl -fsS http://127.0.0.1:8080/ | grep -o '/assets/[^"]*\.js' | head -1)
+          for path in / /knowledge-bases/123 "$script" /assets/missing.js /healthz; do
+            headers=$(curl -sSI "http://127.0.0.1:8080$path" | tr -d '\r' | tr '[:upper:]' '[:lower:]')
+            grep -o '^add_header [A-Za-z-]*' frontend/security-headers.conf | cut -d' ' -f2 \
+              | tr '[:upper:]' '[:lower:]' | while read -r name; do
+                count=$(grep -c "^$name: " <<<"$headers" || true)
+                [ "$count" = "1" ] || { echo "$path: $name sent $count times"; exit 1; }
+              done
+          done
 
           # Hashed assets: cached for a year; a missing one is a 404, not the app.
           asset=$(curl -fsS http://127.0.0.1:8080/ | grep -o '/assets/[^"]*\.js' | head -1)
